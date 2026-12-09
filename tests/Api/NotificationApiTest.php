@@ -7,7 +7,6 @@ namespace App\Tests\Api;
 use App\Notifications\Application\Service\NotificationFacade;
 use App\Notifications\Domain\Port\PushRetractionInterface;
 use App\Notifications\Domain\Repository\InAppNotificationRepositoryInterface;
-use App\Notifications\Infrastructure\Adapter\PushRetractionAdapter;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\UserManagement\Domain\Entity\User;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
@@ -240,7 +239,6 @@ class NotificationApiTest extends ApiTestCase
     {
         $this->client->disableReboot();
         $retractions = new RetractionsLog();
-        static::getContainer()->set(PushRetractionAdapter::class, $retractions);
         static::getContainer()->set(PushRetractionInterface::class, $retractions);
 
         return $retractions;
