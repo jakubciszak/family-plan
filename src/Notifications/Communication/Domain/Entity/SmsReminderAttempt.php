@@ -13,7 +13,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Table(name: 'sms_reminder_attempts')]
 #[ORM\Index(name: 'idx_sms_reminder_day', columns: ['local_day'])]
 #[ORM\UniqueConstraint(name: 'uniq_sms_reminder_user_event_day', columns: ['user_id', 'event', 'local_day'])]
-final class SmsReminderAttempt
+class SmsReminderAttempt
 {
     private function __construct(
         #[ORM\Id]

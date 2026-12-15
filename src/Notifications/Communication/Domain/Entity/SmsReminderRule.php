@@ -11,7 +11,7 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'sms_reminder_rules')]
 #[ORM\Index(name: 'idx_sms_reminder_owner', columns: ['owner_id'])]
-final class SmsReminderRule
+class SmsReminderRule
 {
     private function __construct(
         #[ORM\Id]
