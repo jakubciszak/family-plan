@@ -1029,5 +1029,49 @@
       "payout_offered": "Gdy rodzic odłoży dla Ciebie pieniądze. Znika po potwierdzeniu odbioru.",
       "streak_at_risk": "Przypomnienie o 18:00, gdy seria trwa, a dziś nie ma jeszcze punktów. Wygasa o północy."
     }
+  },
+  "manualSms": {
+    "phone": {
+      "title": "Numer telefonu do SMS",
+      "hint": "Podaj własny numer, np. +48 123 456 789. Zostaw puste pole, aby usunąć numer. Włącz kanał SMS w ustawieniach powiadomień, jeśli chcesz otrzymywać wiadomości.",
+      "save": "Zapisz numer",
+      "saved": "Zapisano ustawienie numeru.",
+      "invalid": "Podaj prawidłowy numer telefonu.",
+      "loadError": "Nie udało się odczytać zapisanego numeru.",
+      "saveError": "Nie udało się zapisać ustawienia numeru."
+    },
+    "open": "SMS",
+    "title": "SMS do: {{name}}",
+    "message": "Treść (maks. 160 znaków)",
+    "send": "Wyślij SMS",
+    "accepted": "Operator przyjął SMS do wysyłki.",
+    "errors": {
+      "missing_phone": "Ta osoba nie ma zapisanego numeru telefonu.",
+      "invalid_phone": "Zapisany numer telefonu jest nieprawidłowy.",
+      "invalid_message": "Wpisz wiadomość do 160 znaków.",
+      "sms_recipient_opted_out": "Odbiorca nie włączył SMS-ów w ustawieniach.",
+      "sms_disabled": "Wysyłka SMS nie jest włączona.",
+      "sms_rate_limited": "Odczekaj co najmniej minutę przed kolejną wysyłką.",
+      "sms_unconfirmed": "Nie udało się potwierdzić wysyłki. Sprawdź, zanim spróbujesz ponownie.",
+      "forbidden": "Nie masz uprawnień do wysyłania SMS w tym zespole.",
+      "not_found": "Ta osoba nie należy już do zespołu."
+    }
+  },
+  "smsReminders": {
+    "teamSettings": "Ręczne i automatyczne SMS-y skonfigurujesz w sekcji Zespoły.",
+    "title": "Automatyczne SMS-y",
+    "hint": "Tylko aktywni członkowie zespołu z zapisanym numerem i włączonym kanałem SMS. Godziny: 08:00–21:59 (czas polski).",
+    "off": "Automatyczna wysyłka jest wyłączona na serwerze. Nadal możesz zapisać ustawienia.",
+    "enabled": "Reguła włączona",
+    "time": "Godzina (GG:MM)",
+    "message": "Treść SMS-a",
+    "save": "Zapisz regułę",
+    "saved": "Reguła zapisana.",
+    "error": "Nie udało się odczytać lub zapisać reguł SMS.",
+    "events": {
+      "open_chores": "Otwarte obowiązki na dziś",
+      "available_task": "Dostępne zadanie do wzięcia",
+      "streak_at_risk": "Zagrożona seria"
+    }
   }
 }

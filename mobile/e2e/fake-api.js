@@ -144,6 +144,9 @@ const freshWorld = () => ({
   },
   invitations: [],
   teamInvitations: {},
+  phoneNumber: null,
+  smsReminderRules: {},
+  smsConfigured: false,
   actionPlans: [],
   templates: [],
   executions: [],
@@ -277,6 +280,11 @@ const route$ = async (world, call) => {
 
   if (path === '/api/auth/me' && method === 'GET') {
     return ok(world.me);
+  }
+
+  if (path === '/api/auth/phone-number' && ['GET', 'PUT'].includes(method)) {
+    if (method === 'PUT') world.phoneNumber = body.phoneNumber;
+    return ok({ phoneNumber: world.phoneNumber });
   }
 
   if (path === '/api/auth/register' && method === 'POST') {
@@ -466,6 +474,28 @@ const route$ = async (world, call) => {
 };
 
 const teams = (world, { method, rest, body }) => {
+  if (rest[1] === 'sms-reminders') {
+    const [teamId, , event] = rest;
+    if (world.me.role !== 'ROLE_ADMIN' || byId(world.teams, teamId)?.role !== 'admin') {
+      return ok({ error: 'forbidden' }, 403);
+    }
+    const rules = world.smsReminderRules[teamId] ??= [
+      { event: 'open_chores', time: '17:00', enabled: false, message: 'Sprawdź dzisiejsze obowiązki.' },
+      { event: 'available_task', time: '17:00', enabled: false, message: 'Masz dostępne zadanie.' },
+      { event: 'streak_at_risk', time: '17:00', enabled: false, message: 'Sprawdź serię.' },
+    ];
+    if (method === 'GET' && !event) {
+      return ok({ configured: world.smsConfigured, timezone: 'Europe/Warsaw', rules });
+    }
+    if (method === 'PUT') {
+      const index = rules.findIndex((rule) => rule.event === event);
+      if (index < 0) return ok({ error: 'not_found' }, 404);
+      const { time, enabled, message } = body;
+      rules[index] = { event, time, enabled, message };
+      return ok(rules[index]);
+    }
+  }
+
   if (rest.length === 0) {
     if (method === 'GET') {
       return ok({ teams: world.teams });

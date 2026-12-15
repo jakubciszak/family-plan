@@ -1021,5 +1021,49 @@
       "payout_offered": "When a parent sets money aside for you. It goes away once you confirm you got it.",
       "streak_at_risk": "A 6 pm reminder while your streak runs and today has no points yet. It expires at midnight."
     }
+  },
+  "manualSms": {
+    "phone": {
+      "title": "Phone number for SMS",
+      "hint": "Enter your own number, e.g. +48 123 456 789. Leave it blank to clear it. Enable SMS in notification settings if you want to receive messages.",
+      "save": "Save number",
+      "saved": "Phone setting saved.",
+      "invalid": "Enter a valid phone number.",
+      "loadError": "The saved number could not be loaded.",
+      "saveError": "The phone setting could not be saved."
+    },
+    "open": "SMS",
+    "title": "SMS to {{name}}",
+    "message": "Message (max. 160 characters)",
+    "send": "Send SMS",
+    "accepted": "SMS accepted by the provider for sending.",
+    "errors": {
+      "missing_phone": "This person has no saved phone number.",
+      "invalid_phone": "The saved number is invalid.",
+      "invalid_message": "Enter a message of up to 160 characters.",
+      "sms_recipient_opted_out": "The recipient has not enabled SMS in notification settings.",
+      "sms_disabled": "SMS sending is not enabled.",
+      "sms_rate_limited": "Wait at least one minute before sending again.",
+      "sms_unconfirmed": "Sending could not be confirmed. Check before trying again.",
+      "forbidden": "You cannot send SMS for this team.",
+      "not_found": "This person no longer belongs to the team."
+    }
+  },
+  "smsReminders": {
+    "teamSettings": "Manual and automatic SMS settings are in Teams.",
+    "title": "Automatic SMS reminders",
+    "hint": "Only active team members with a saved number who opted into SMS. Times are 08:00–21:59 (Warsaw time).",
+    "off": "Automatic sending is off on the server. You can still save your rules.",
+    "enabled": "Rule enabled",
+    "time": "Time (HH:MM)",
+    "message": "SMS text",
+    "save": "Save rule",
+    "saved": "Rule saved.",
+    "error": "Could not load or save SMS reminder rules.",
+    "events": {
+      "open_chores": "Open chores due today",
+      "available_task": "An available task to pick up",
+      "streak_at_risk": "Streak at risk"
+    }
   }
 }

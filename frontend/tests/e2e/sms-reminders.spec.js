@@ -1,0 +1,46 @@
+const { test, expect } = require('@playwright/test');
+const { setupAuthenticatedSession } = require('./fixtures');
+
+test('team admin saves a timed rule and manually sends to a member', async ({ page }) => {
+    await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }));
+    await setupAuthenticatedSession(page, 'admin');
+    await page.route('**/api/teams/invitations', (route) => route.fulfill({ json: { invitations: [] } }));
+    await page.route('**/api/teams/team-1/members', (route) => route.fulfill({ json: {
+        members: [{ id: 'm-1', userId: 'member-1', userName: 'Alex', userEmail: 'alex@example.com', role: 'member' }],
+        invitations: [],
+    } }));
+    await page.route('**/api/teams/team-1/sms-reminders', (route) => route.fulfill({ json: {
+        configured: true,
+        timezone: 'Europe/Warsaw',
+        rules: [{ event: 'streak_at_risk', time: '17:00', enabled: false, message: 'A reminder' }],
+    } }));
+    const ruleWrites = [];
+    await page.route('**/api/teams/team-1/sms-reminders/streak_at_risk', (route) => {
+        ruleWrites.push(route.request().postDataJSON());
+        return route.fulfill({ json: ruleWrites[0] });
+    });
+    const sends = [];
+    await page.route('**/api/teams/team-1/members/member-1/sms', (route) => {
+        sends.push(route.request().postDataJSON());
+        return route.fulfill({ status: 202, json: { status: 'accepted' } });
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Teams', exact: true }).click();
+    await page.getByRole('button', { name: /Family Team/ }).click();
+    const rule = page.getByRole('group', { name: 'Streak at risk' });
+    await rule.getByRole('switch', { name: 'Rule enabled' }).click();
+    await rule.getByLabel('Time (HH:MM)').fill('17:20');
+    await rule.getByLabel('SMS text').fill('Your streak is at risk.');
+    await rule.getByRole('button', { name: 'Save rule' }).click();
+    await expect(rule.getByText('Rule saved.')).toBeVisible();
+    expect(ruleWrites).toEqual([{ event: 'streak_at_risk', time: '17:20', enabled: true, message: 'Your streak is at risk.' }]);
+    expect(sends).toEqual([]);
+
+    await page.locator('.member-card').filter({ hasText: 'Alex' }).getByRole('button', { name: 'SMS', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'SMS to Alex' });
+    await dialog.getByLabel('Message (max. 160 characters)').fill('See you soon.');
+    await dialog.getByRole('button', { name: 'Send SMS' }).click();
+    await expect(page.getByText('SMS accepted by the provider for sending.')).toBeVisible();
+    expect(sends).toEqual([{ message: 'See you soon.' }]);
+});

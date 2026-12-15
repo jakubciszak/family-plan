@@ -21,8 +21,10 @@ import {
   useTheme,
 } from 'react-native-paper';
 
+import { ApiError } from '@/api/client';
 import {
   acceptInvitation,
+  sendSms,
   createTeam,
   inviteToTeam,
   readTeamMembers,
@@ -37,6 +39,7 @@ import {
 } from '@/api/teams';
 import { useAuth } from '@/auth/auth-context';
 import Avatar from '@/components/avatar';
+import SmsReminderRules from '@/components/sms-reminder-rules';
 import { useScreenBackground } from '@/personalisation/use-screen-background';
 
 type Crew = Record<string, Member[]>;
@@ -56,6 +59,27 @@ export default function TeamsScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [said, setSaid] = useState<string | null>(null);
+  const [smsTarget, setSmsTarget] = useState<{ team: Team; member: Member } | null>(null);
+  const [smsText, setSmsText] = useState('');
+  const [smsError, setSmsError] = useState<string | null>(null);
+  const [smsBusy, setSmsBusy] = useState(false);
+
+  const submitSms = async () => {
+    if (smsBusy || !smsTarget || !smsText.trim()) return;
+    setSmsBusy(true);
+    setSmsError(null);
+    try {
+      await sendSms(smsTarget.team.id, smsTarget.member.userId, smsText.trim());
+      setSmsTarget(null);
+      setSmsText('');
+      setSaid(t('manualSms.accepted'));
+    } catch (error) {
+      const body = error instanceof ApiError ? error.body as { error?: string } | null : null;
+      setSmsError(t('manualSms.errors.' + body?.error, { defaultValue: t('manualSms.errors.sms_unconfirmed') }));
+    } finally {
+      setSmsBusy(false);
+    }
+  };
 
   const [making, setMaking] = useState(false);
   const [newName, setNewName] = useState('');
@@ -238,22 +262,37 @@ export default function TeamsScreen() {
                     />
                   </View>
                 )}
-                right={() =>
-                  (isSuperAdmin || team.role === 'admin') && member.role !== 'admin' ? (
-                    <IconButton
-                      icon="account-remove-outline"
-                      accessibilityLabel={t('teams.remove')}
-                      disabled={busy}
-                      onPress={() => setDropping({ team, member })}
-                    />
-                  ) : (
-                    <Chip compact style={styles.roleChip}>
-                      {t(member.role === 'admin' ? 'teams.roleAdmin' : 'teams.roleMember')}
-                    </Chip>
-                  )
-                }
+                right={() => (
+                  <View style={styles.titleSide}>
+                    {isSuperAdmin && team.role === 'admin' && (
+                      <IconButton
+                        icon="message-text-outline"
+                        accessibilityLabel={t('manualSms.title', { name: member.userName })}
+                        onPress={() => {
+                          setSmsText('');
+                          setSmsError(null);
+                          setSmsTarget({ team, member });
+                        }}
+                      />
+                    )}
+                    {(isSuperAdmin || team.role === 'admin') && member.role !== 'admin' ? (
+                      <IconButton
+                        icon="account-remove-outline"
+                        accessibilityLabel={t('teams.remove')}
+                        disabled={busy}
+                        onPress={() => setDropping({ team, member })}
+                      />
+                    ) : (
+                      <Chip compact style={styles.roleChip}>
+                        {t(member.role === 'admin' ? 'teams.roleAdmin' : 'teams.roleMember')}
+                      </Chip>
+                    )}
+                  </View>
+                )}
               />
             ))}
+
+            {isSuperAdmin && team.role === 'admin' && <SmsReminderRules teamId={team.id} />}
 
             {(pending[team.id] ?? []).length ? (
               <Card.Content style={{ gap: 12 }}>
@@ -343,6 +382,20 @@ export default function TeamsScreen() {
       </ScrollView>
 
       <Portal>
+        <Dialog visible={Boolean(smsTarget)} onDismiss={() => !smsBusy && setSmsTarget(null)}>
+          <Dialog.Title>{t('manualSms.title', { name: smsTarget?.member.userName })}</Dialog.Title>
+          <Dialog.Content style={styles.dialog}>
+            <TextInput mode="outlined" label={t('manualSms.message')} multiline maxLength={160}
+              value={smsText} onChangeText={setSmsText} disabled={smsBusy} />
+            {smsError ? <Text accessibilityLiveRegion="polite">{smsError}</Text> : null}
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button disabled={smsBusy} onPress={() => setSmsTarget(null)}>{t('common.cancel')}</Button>
+            <Button disabled={smsBusy || !smsText.trim()} loading={smsBusy} onPress={() => void submitSms()}>
+              {t('manualSms.send')}
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
         <Dialog visible={making} onDismiss={() => setMaking(false)}>
           <Dialog.Title>{t('teams.createTeam')}</Dialog.Title>
           <Dialog.Content style={styles.dialog}>
@@ -478,6 +531,7 @@ export default function TeamsScreen() {
           <Dialog.Actions>
             <Button onPress={() => setDropping(null)}>{t('common.cancel')}</Button>
             <Button
+              testID="confirm-remove-member"
               textColor={theme.colors.error}
               onPress={() => {
                 const pair = dropping;

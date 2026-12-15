@@ -87,7 +87,7 @@ test.describe('Zespoły', () => {
   test('potwierdzone usunięcie zdejmuje członka', async ({ app, page }) => {
     await openTeams(app);
     await page.getByRole('button', { name: 'Usuń' }).click();
-    await page.getByRole('button', { name: 'Usuń' }).last().click();
+    await page.getByTestId('confirm-remove-member').click();
 
     await expect(app.onScreen('team-Kowalscy').getByText('Bartek', { exact: true })).toHaveCount(0);
   });
