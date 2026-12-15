@@ -248,6 +248,8 @@ services:
         arguments:
             $apiUrl: '%env(SMS_API_URL)%'
             $apiToken: '%env(SMS_API_TOKEN)%'
+            $sender: '%env(SMS_API_SENDER)%'
+            $enabled: '%env(bool:SMS_API_ENABLED)%'
         tags: ['notification.adapter']
 
     App\Notifications\Infrastructure\Adapter\InAppNotificationAdapter:

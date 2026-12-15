@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import teamService from '../services/teamService';
+import SmsReminderRules from '../components/SmsReminderRules';
 import {
     Button,
     Dialog,
@@ -26,6 +27,27 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
     const [showCreateForm, setShowCreateForm] = useState(false);
     const [showInviteForm, setShowInviteForm] = useState(false);
     const [memberToRemove, setMemberToRemove] = useState(null);
+    const [smsTarget, setSmsTarget] = useState(null);
+    const [smsText, setSmsText] = useState('');
+    const [smsError, setSmsError] = useState(null);
+    const [smsBusy, setSmsBusy] = useState(false);
+
+    const sendSms = async () => {
+        if (smsBusy || !smsTarget || !smsText.trim()) return;
+        setSmsBusy(true);
+        setSmsError(null);
+        try {
+            await teamService.sendSms(smsTarget.teamId, smsTarget.member.userId, smsText.trim());
+            setSmsTarget(null);
+            setSmsText('');
+            setToast(t('manualSms.accepted'));
+        } catch (error) {
+            const code = error.response?.data?.error;
+            setSmsError(t('manualSms.errors.' + code, { defaultValue: t('manualSms.errors.sms_unconfirmed') }));
+        } finally {
+            setSmsBusy(false);
+        }
+    };
 
     const [teamName, setTeamName] = useState('');
     const [teamDescription, setTeamDescription] = useState('');
@@ -147,6 +169,7 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
 
     const iAdministerThisTeam = selectedTeam?.role === 'admin'
         || members.some((entry) => entry.userId === user?.id && entry.role === 'admin');
+    const canManageTeamSms = selectedTeam?.role === 'admin' && user?.role === 'ROLE_ADMIN';
 
     const roleLabel = (role) =>
         t(`teams.role${role.charAt(0).toUpperCase()}${role.slice(1)}`);
@@ -281,6 +304,8 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                         </form>
                     )}
 
+                    {canManageTeamSms && <SmsReminderRules teamId={selectedTeam.id} key={selectedTeam.id} />}
+
                     <h3>{t('teams.members')}</h3>
                     <div className="members-list">
                         {members.map((member) => (
@@ -306,6 +331,13 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                                         {roleLabel(member.role)}
                                     </span>
                                 </div>
+                                {canManageTeamSms && (
+                                    <Button variant="text" onClick={() => {
+                                        setSmsText('');
+                                        setSmsError(null);
+                                        setSmsTarget({ teamId: selectedTeam.id, member });
+                                    }}>{t('manualSms.open')}</Button>
+                                )}
                                 {iAdministerThisTeam && member.role !== 'admin' && (
                                     <Button
                                         variant="text"
@@ -386,6 +418,21 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                 }
             >
                 <p>{memberToRemove?.userName}</p>
+            </Dialog>
+
+            <Dialog
+                open={Boolean(smsTarget)}
+                onClose={() => !smsBusy && setSmsTarget(null)}
+                headline={t('manualSms.title', { name: smsTarget?.member.userName })}
+                actions={<>
+                    <Button disabled={smsBusy} onClick={() => setSmsTarget(null)}>{t('common.cancel')}</Button>
+                    <Button disabled={smsBusy || !smsText.trim()} onClick={sendSms}>{t('manualSms.send')}</Button>
+                </>}
+            >
+                <label htmlFor="manual-sms-text">{t('manualSms.message')}</label>
+                <textarea id="manual-sms-text" maxLength={160} value={smsText} disabled={smsBusy}
+                    onChange={(event) => setSmsText(event.target.value)} />
+                {smsError && <p role="alert">{smsError}</p>}
             </Dialog>
 
             <Snackbar message={toast} onDismiss={() => setToast(null)} />

@@ -1,0 +1,27 @@
+.sms-reminder-rules {
+    display: grid;
+    gap: 12px;
+    margin-block: 20px;
+}
+.sms-reminder-rules fieldset {
+    display: grid;
+    gap: 12px;
+    min-inline-size: 0;
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: 12px;
+    padding: 12px;
+}
+.sms-reminder-rules label {
+    display: grid;
+    gap: 5px;
+}
+.sms-reminder-rules input,
+.sms-reminder-rules textarea {
+    color: inherit;
+    background: var(--md-sys-color-surface-container-low);
+    border: 1px solid var(--md-sys-color-outline);
+    border-radius: 6px;
+    padding: 8px;
+    max-inline-size: 100%;
+    font: inherit;
+}

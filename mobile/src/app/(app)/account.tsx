@@ -26,6 +26,45 @@ export default function AccountScreen() {
   const [success, setSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  const [phone, setPhone] = useState('');
+  const [phoneReady, setPhoneReady] = useState(false);
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const [phoneStatus, setPhoneStatus] = useState<string | null>(null);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setPhoneReady(false);
+    setPhoneStatus(null);
+    void apiClient.get<{ phoneNumber: string | null }>('/api/auth/phone-number')
+      .then(({ phoneNumber }) => {
+        if (active) {
+          setPhone(phoneNumber ?? '');
+          setPhoneReady(true);
+        }
+      })
+      .catch(() => {
+        if (active) setPhoneStatus('loadError');
+      });
+    return () => { active = false; };
+  }, []));
+
+  const savePhone = async () => {
+    if (!phoneReady || phoneBusy) return;
+    setPhoneBusy(true);
+    setPhoneStatus(null);
+    try {
+      const { phoneNumber } = await apiClient.put<{ phoneNumber: string | null }>('/api/auth/phone-number', {
+        phoneNumber: phone.trim() || null,
+      });
+      setPhone(phoneNumber ?? '');
+      setPhoneStatus('saved');
+    } catch (error) {
+      setPhoneStatus(error instanceof ApiError && error.status === 422 ? 'invalid' : 'saveError');
+    } finally {
+      setPhoneBusy(false);
+    }
+  };
+
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -96,6 +135,18 @@ export default function AccountScreen() {
           title={t('account.pointsThisWeek')}
           description={points === null ? '—' : String(points)}
         />
+      </Card>
+      <Card style={styles.card}>
+        <Card.Title title={t('manualSms.phone.title')} titleVariant="titleMedium" />
+        <Card.Content style={styles.form}>
+          <Text>{t('manualSms.phone.hint')}</Text>
+          <TextInput mode="outlined" keyboardType="phone-pad" autoComplete="tel"
+            label={t('manualSms.phone.title')} value={phone} maxLength={40}
+            disabled={!phoneReady || phoneBusy} onChangeText={setPhone} />
+          <Button mode="contained" loading={phoneBusy} disabled={!phoneReady || phoneBusy}
+            onPress={() => void savePhone()}>{t('manualSms.phone.save')}</Button>
+          {phoneStatus ? <Text accessibilityLiveRegion="polite">{t('manualSms.phone.' + phoneStatus)}</Text> : null}
+        </Card.Content>
       </Card>
       <Card style={styles.card}>
         <Card.Title title={t('account.changePassword')} titleVariant="titleMedium" />

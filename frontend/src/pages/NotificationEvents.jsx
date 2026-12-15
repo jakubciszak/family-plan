@@ -6,7 +6,6 @@ import '../styles/notification-events.css';
 
 const CHANNEL_ICONS = {
     email: 'mail',
-    sms: 'send',
     in_app: 'notifications',
     push: 'phone',
 };
@@ -98,6 +97,7 @@ function NotificationEvents({ user }) {
         <div className="notification-events">
             <h2>{t('notificationEvents.title')}</h2>
             <p className="notification-events__description">{t('notificationEvents.description')}</p>
+            <p>{t('smsReminders.teamSettings')}</p>
 
             {error && (
                 <div className="alert alert-error" role="alert">
@@ -116,7 +116,7 @@ function NotificationEvents({ user }) {
             <div className="notification-events__matrix" role="table">
                 <div className="notification-events__row notification-events__row--head" role="row">
                     <span role="columnheader">{t('notificationEvents.event')}</span>
-                    {channels.map(channel => (
+                    {channels.filter((channel) => channel !== 'sms').map(channel => (
                         <span key={channel} role="columnheader" className="notification-events__channel">
                             <Icon name={CHANNEL_ICONS[channel] ?? 'notifications'} size={18} />
                             {t(`notificationEvents.channels.${channel}`)}
@@ -137,7 +137,7 @@ function NotificationEvents({ user }) {
                             </span>
                         </span>
 
-                        {channels.map(channel => (
+                        {channels.filter((channel) => channel !== 'sms').map(channel => (
                             <span key={channel} className="notification-events__cell" role="cell">
                                 <Switch
                                     id={`policy-${event.event}-${channel}`}

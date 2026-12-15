@@ -8,73 +8,112 @@ use App\Notifications\Domain\ValueObject\NotificationChannel;
 use App\Notifications\Domain\ValueObject\NotificationMessage;
 use App\Notifications\Domain\ValueObject\Recipient;
 use App\Notifications\Infrastructure\Adapter\SmsApiAdapter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Symfony\Component\HttpKernel\Log\Logger;
+use Symfony\Component\HttpClient\Exception\TransportException;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
-class SmsApiAdapterTest extends TestCase
+final class SmsApiAdapterTest extends TestCase
 {
-    private const TEST_API_URL = 'https://api.smsapi.test';
-    private const TEST_API_TOKEN = 'test-token-12345';
-
-    public function testSupportsOnlySmsChannel(): void
+    public function testPostsOneSmsWithApprovedSender(): void
     {
-        $adapter = new SmsApiAdapter(self::TEST_API_URL, self::TEST_API_TOKEN);
+        $client = new MockHttpClient(function (string $method, string $url, array $options): MockResponse {
+            self::assertSame('POST', $method);
+            self::assertSame('https://api.smsapi.pl/sms.do', $url);
+            self::assertContains('Authorization: Bearer fake-token', $options['headers']);
+            self::assertSame(0, $options['max_redirects']);
+            parse_str($options['body'], $body);
+            self::assertSame([
+                'to' => '48500000000', 'from' => 'FamilyPlan', 'message' => 'Czas na obowiązki',
+                'format' => 'json', 'encoding' => 'utf-8',
+            ], $body);
 
-        $this->assertTrue($adapter->supports(NotificationChannel::sms()));
-        $this->assertFalse($adapter->supports(NotificationChannel::email()));
+            return new MockResponse('{"count":1,"list":[{"id":"1234","status":"QUEUE","error":null}]}');
+        });
+
+        $this->send($this->adapter($client));
+        self::assertSame(1, $client->getRequestsCount());
     }
 
-    public function testThrowsExceptionWhenChannelIsNotSms(): void
+    #[DataProvider('failedResponses')]
+    public function testDoesNotRetryOrExposeProviderText(int $status, string $body, string $expected): void
     {
-        $adapter = new SmsApiAdapter(self::TEST_API_URL, self::TEST_API_TOKEN);
-        $recipient = Recipient::email('test@example.com');
-        $message = NotificationMessage::create('Test message');
-        $channel = NotificationChannel::email();
+        $client = new MockHttpClient(new MockResponse($body, ['http_code' => $status]));
+        try {
+            $this->send($this->adapter($client));
+            self::fail('Expected failure.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame($expected, $exception->getMessage());
+        }
+        self::assertSame(1, $client->getRequestsCount());
+    }
 
+    public static function failedResponses(): iterable
+    {
+        yield [200, '{"error":13,"message":"private response"}', 'SMSAPI rejected the request (code 13).'];
+        yield [200, '{"list":[{"id":"12","error":13}]}', 'SMSAPI rejected the request (code 13).'];
+        yield [200, '{}', 'SMSAPI did not confirm acceptance.'];
+        yield [200, 'not json', 'SMSAPI did not confirm acceptance.'];
+        yield [302, 'private response', 'SMSAPI returned HTTP 302.'];
+        yield [500, 'private response', 'SMSAPI returned HTTP 500.'];
+    }
+
+    public function testDisabledAndMissingCredentialsFailBeforeMakingAnHttpRequest(): void
+    {
+        $client = new MockHttpClient();
+        foreach ([
+            $this->adapter($client, enabled: false),
+            $this->adapter($client, token: ''),
+            $this->adapter($client, sender: ''),
+        ] as $adapter) {
+            self::assertFalse($adapter->isConfigured());
+            try {
+                $this->send($adapter);
+                self::fail('Expected failure.');
+            } catch (\RuntimeException $exception) {
+                self::assertSame('SMS delivery is disabled or not configured.', $exception->getMessage());
+            }
+        }
+        self::assertSame(0, $client->getRequestsCount());
+    }
+
+    public function testTransportFailureDoesNotExposeRawException(): void
+    {
+        $calls = 0;
+        $client = new MockHttpClient(function () use (&$calls): never {
+            ++$calls;
+            throw new TransportException('potentially private data');
+        });
+
+        try {
+            $this->send($this->adapter($client));
+            self::fail('Expected failure.');
+        } catch (\RuntimeException $exception) {
+            self::assertSame('SMSAPI did not confirm acceptance.', $exception->getMessage());
+            self::assertNull($exception->getPrevious());
+        }
+        self::assertSame(1, $calls);
+    }
+
+    public function testRejectsMultipleNumbers(): void
+    {
+        $client = new MockHttpClient();
         $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('SmsApiAdapter only supports SMS channel');
-
-        $adapter->send($recipient, $message, $channel);
+        $this->adapter($client)->send(
+            Recipient::phoneNumber('+48500000000,+48500000001'),
+            NotificationMessage::create('Message'),
+            NotificationChannel::sms(),
+        );
     }
 
-    public function testThrowsExceptionWhenRecipientIsNotPhoneNumber(): void
+    private function adapter(MockHttpClient $client, bool $enabled = true, string $token = 'fake-token', string $sender = 'FamilyPlan'): SmsApiAdapter
     {
-        $adapter = new SmsApiAdapter(self::TEST_API_URL, self::TEST_API_TOKEN);
-        $recipient = Recipient::email('test@example.com');
-        $message = NotificationMessage::create('Test message');
-        $channel = NotificationChannel::sms();
-
-        $this->expectException(\InvalidArgumentException::class);
-        $this->expectExceptionMessage('Recipient must be a phone number for SMS channel');
-
-        $adapter->send($recipient, $message, $channel);
+        return new SmsApiAdapter($client, 'https://api.smsapi.pl', $token, $sender, $enabled);
     }
 
-    public function testSkipsSendingWhenTokenIsEmpty(): void
+    private function send(SmsApiAdapter $adapter): void
     {
-        $log = fopen('php://memory', 'r+');
-        $adapter = new SmsApiAdapter(self::TEST_API_URL, '', new Logger('debug', $log));
-        $recipient = Recipient::phoneNumber('+48123456789');
-        $message = NotificationMessage::create('Test SMS');
-        $channel = NotificationChannel::sms();
-
-        $adapter->send($recipient, $message, $channel);
-
-        rewind($log);
-        $this->assertStringContainsString('SMS API token not configured', stream_get_contents($log));
-    }
-
-    public function testConstructorAcceptsRequiredParameters(): void
-    {
-        $adapter = new SmsApiAdapter(self::TEST_API_URL, self::TEST_API_TOKEN);
-        
-        $this->assertInstanceOf(SmsApiAdapter::class, $adapter);
-    }
-
-    public function testConstructorAcceptsOptionalLogger(): void
-    {
-        $adapter = new SmsApiAdapter(self::TEST_API_URL, self::TEST_API_TOKEN, new Logger());
-
-        $this->assertTrue($adapter->supports(NotificationChannel::sms()));
+        $adapter->send(Recipient::phoneNumber('500 000 000'), NotificationMessage::create('Czas na obowiązki'), NotificationChannel::sms());
     }
 }

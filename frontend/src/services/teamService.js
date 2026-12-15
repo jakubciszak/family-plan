@@ -34,6 +34,10 @@ const teamService = {
         return await apiClient.post(`/api/teams/${teamId}/invite`, inviteData);
     },
 
+    sendSms(teamId, userId, message) {
+        return apiClient.post(`/api/teams/${teamId}/members/${userId}/sms`, { message });
+    },
+
     // Remove member from team
     async removeMember(teamId, userId) {
         return await apiClient.delete(`/api/teams/${teamId}/members/${userId}`);

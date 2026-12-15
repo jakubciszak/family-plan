@@ -242,16 +242,18 @@ $this->notificationService->sendEmail(
 
 ### Environment Variables
 
-The SMS adapter requires the following environment variables to be configured in your `.env` file:
+SMS sending is off by default. To enable it, set these values in a private local or deployment environment (never commit credentials):
 
 ```bash
 ###> app/sms-api ###
 SMS_API_URL=https://api.smsapi.pl
 SMS_API_TOKEN=your-api-token-here
+SMS_API_SENDER=YourApprovedSender
+SMS_API_ENABLED=1
 ###< app/sms-api ###
 ```
 
-Get your API token from [SMSAPI.pl](https://ssl.smsapi.pl/).
+Create a token with SMS sending scope and use an approved sender from [SMSAPI.pl](https://ssl.smsapi.pl/). Only the Hostinger application and cron containers receive these settings. Start with one explicitly approved recipient in an isolated environment. See [manual SMS and scheduled rules](../../docs/sms-reminders.md) for UI and rollout. SMSAPI acceptance is not proof of delivery. The adapter does not retry or fall back on ambiguous results; check provider history before manually resending.
 
 ### Service Configuration
 
@@ -266,6 +268,8 @@ App\Notifications\Infrastructure\Adapter\SmsApiAdapter:
     arguments:
         $apiUrl: '%env(SMS_API_URL)%'
         $apiToken: '%env(SMS_API_TOKEN)%'
+        $sender: '%env(SMS_API_SENDER)%'
+        $enabled: '%env(bool:SMS_API_ENABLED)%'
     tags: ['notification.adapter']
 
 App\Notifications\Application\Handler\SendNotificationHandler:

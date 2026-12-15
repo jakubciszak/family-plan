@@ -84,3 +84,6 @@ export const acceptInvitation = (token: string): Promise<unknown> =>
   apiClient.post(`/api/teams/invitations/${token}/accept`);
 
 export const readTeamMembers = (teamId: string): Promise<{ members: Member[]; invitations: Invitation[] }> => apiClient.get(`/api/teams/${teamId}/members`);
+
+export const sendSms = (teamId: string, userId: string, message: string): Promise<{ status: 'accepted' }> =>
+  apiClient.post(`/api/teams/${teamId}/members/${userId}/sms`, { message });

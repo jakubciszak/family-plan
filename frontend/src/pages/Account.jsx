@@ -13,6 +13,44 @@ function Account({ user, points }) {
     const [success, setSuccess] = React.useState('');
     const [saving, setSaving] = React.useState(false);
 
+    const [phone, setPhone] = React.useState('');
+    const [phoneReady, setPhoneReady] = React.useState(false);
+    const [phoneBusy, setPhoneBusy] = React.useState(false);
+    const [phoneStatus, setPhoneStatus] = React.useState(null);
+
+    React.useEffect(() => {
+        let active = true;
+        setPhone('');
+        setPhoneReady(false);
+        setPhoneStatus(null);
+        if (!user?.id) return undefined;
+        apiClient.get('/api/auth/phone-number').then(({ phoneNumber }) => {
+            if (active) {
+                setPhone(phoneNumber ?? '');
+                setPhoneReady(true);
+            }
+        }).catch(() => {
+            if (active) setPhoneStatus('loadError');
+        });
+        return () => { active = false; };
+    }, [user?.id]);
+
+    const savePhone = async (event) => {
+        event.preventDefault();
+        if (!phoneReady || phoneBusy) return;
+        setPhoneBusy(true);
+        setPhoneStatus(null);
+        try {
+            const { phoneNumber } = await apiClient.put('/api/auth/phone-number', { phoneNumber: phone.trim() || null });
+            setPhone(phoneNumber ?? '');
+            setPhoneStatus('saved');
+        } catch (error) {
+            setPhoneStatus(error.response?.status === 422 ? 'invalid' : 'saveError');
+        } finally {
+            setPhoneBusy(false);
+        }
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError('');
@@ -82,6 +120,20 @@ function Account({ user, points }) {
                         <Chip icon="stars" tone="success">{points ?? 0}</Chip>
                     </dd>
                 </dl>
+            </section>
+
+            <section className="account-card">
+                <h3>{t('manualSms.phone.title')}</h3>
+                <p>{t('manualSms.phone.hint')}</p>
+                <form onSubmit={savePhone} className="account-form">
+                    <TextField id="ownPhoneNumber" type="tel" autoComplete="tel"
+                        label={t('manualSms.phone.title')} value={phone} maxLength={40}
+                        disabled={!phoneReady || phoneBusy} onChange={(event) => setPhone(event.target.value)} />
+                    <Button type="submit" disabled={!phoneReady || phoneBusy} loading={phoneBusy}>
+                        {t('manualSms.phone.save')}
+                    </Button>
+                    {phoneStatus && <p role="status">{t('manualSms.phone.' + phoneStatus)}</p>}
+                </form>
             </section>
 
             <section className="account-card">

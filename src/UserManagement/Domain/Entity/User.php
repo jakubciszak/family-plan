@@ -176,6 +176,12 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this->updatedAt;
     }
 
+    public function updatePhoneNumber(?string $number): void
+    {
+        $this->phoneNumber = $number;
+        $this->updatedAt = new DateTimeImmutable();
+    }
+
     public function phoneNumber(): ?string
     {
         return $this->phoneNumber;

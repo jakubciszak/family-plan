@@ -27,7 +27,6 @@ import { useScreenBackground } from '@/personalisation/use-screen-background';
 
 const CHANNEL_ICONS: Record<string, string> = {
   email: 'email-outline',
-  sms: 'message-text-outline',
   in_app: 'bell-outline',
   push: 'cellphone',
 };
@@ -132,6 +131,7 @@ export default function NotificationEventsScreen() {
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
           {t('notificationEvents.description')}
         </Text>
+        <Text>{t('smsReminders.teamSettings')}</Text>
 
         {events.map((policy) => (
           <Card key={policy.event} mode="elevated" style={styles.card}>
@@ -147,7 +147,7 @@ export default function NotificationEventsScreen() {
               subtitleNumberOfLines={3}
             />
             <Divider />
-            {channels.map((channel) => (
+            {channels.filter((channel) => channel !== 'sms').map((channel) => (
               <List.Item
                 key={channel}
                 onPress={policy.configurable ? () => toggle(policy.event, channel) : undefined}

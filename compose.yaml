@@ -25,6 +25,11 @@ services:
     working_dir: /app
     environment:
       APP_ENV: ${APP_ENV:-dev}
+      SMS_API_ENABLED: "${SMS_API_ENABLED:-0}"
+      SMS_REMINDERS_ENABLED: "${SMS_REMINDERS_ENABLED:-0}"
+      SMS_API_TOKEN: ${SMS_API_TOKEN:-}
+      SMS_API_SENDER: ${SMS_API_SENDER:-}
+      SMS_API_URL: ${SMS_API_URL:-https://api.smsapi.pl}
       SERVER_NAME: ":80"
       FRANKENPHP_NUM_WORKERS: ${FRANKENPHP_NUM_WORKERS:-2}
     ports:
