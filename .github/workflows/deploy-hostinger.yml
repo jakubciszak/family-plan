@@ -241,6 +241,41 @@ jobs:
           fi
           echo "Both secrets are present."
 
+      - name: Check out release configuration
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve-release.outputs.sha }}
+          persist-credentials: false
+
+      - name: Install SMSAPI token on Hostinger
+        if: ${{ hashFiles('scripts/hostinger-sms-env.py') != '' }}
+        env:
+          SMS_TOKEN: ${{ secrets.SMS_API_KEY }}
+          SMS_SSH_KEY: ${{ secrets.HOSTINGER_SMS_SSH_KEY }}
+          SMS_SSH_HOST: ${{ vars.HOSTINGER_SMS_SSH_HOST }}
+          SMS_SSH_KNOWN_HOSTS: ${{ vars.HOSTINGER_SMS_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$SMS_TOKEN" ]]; then
+            echo "SMS_API_KEY is unset; leaving the server token unchanged."
+            exit 0
+          fi
+          if [[ -z "$SMS_SSH_KEY" || -z "$SMS_SSH_KNOWN_HOSTS" || ! "$SMS_SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
+            echo "Configure the dedicated Hostinger SMS SSH key, host and pinned host key before releasing SMS support."
+            exit 1
+          fi
+
+          umask 077
+          ssh_files=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_files"' EXIT
+          printf '%s\n' "$SMS_SSH_KEY" > "$ssh_files/key"
+          printf '%s\n' "$SMS_SSH_KNOWN_HOSTS" > "$ssh_files/known_hosts"
+          printf '%s\n' "$SMS_TOKEN" | ssh -T -a -x \
+            -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
+            -o UserKnownHostsFile="$ssh_files/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o ConnectTimeout=10 -i "$ssh_files/key" -- "familyplan-sms@$SMS_SSH_HOST"
+
       - name: Trigger project update on Hostinger VPS
         env:
           HOSTINGER_API_TOKEN: ${{ secrets.HOSTINGER_API_TOKEN }}

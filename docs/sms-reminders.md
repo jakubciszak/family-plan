@@ -23,3 +23,16 @@ W oknie do 15 minut po wybranej godzinie (nie później niż 21:59) harmonogram 
 4. Najpierw wykonaj `php bin/console app:sms-reminders:run --dry-run` w ciągu 15 minut od godziny reguły; polecenie policzy kwalifikujących się odbiorców, bez kontaktu z SMSAPI i bez zapisywania prób. Sprawdź numer, stan konta oraz taryfę. Wiadomości z polskimi znakami mogą zajmować więcej niż jeden płatny segment. Dopiero po świadomej decyzji włącz wysyłkę dla rzeczywistej rodziny.
 
 Ustaw `SMS_API_ENABLED=0`, aby wyłączyć całą wysyłkę; `SMS_REMINDERS_ENABLED=0` zatrzymuje tylko reguły. Po zmianie zmiennych odtwórz odpowiednie usługi.
+
+### GitHub Actions → Hostinger (produkcja)
+
+Wydanie używa istniejącego repozytoryjnego sekretu `SMS_API_KEY`; nazwa zmiennej w aplikacji pozostaje `SMS_API_TOKEN`. Token nie trafia do obrazu ani do logów i jest przekazywany przez stdin, dopiero po zbudowaniu obrazu, przed standardowym odświeżeniem projektu przez Hostinger. Poprzednie wydania bez obsługi SMS są pomijane. Brak sekretu nie usuwa już zainstalowanego tokena.
+
+Jednorazowa konfiguracja przed pierwszym wydaniem z SMS:
+
+1. Na VPS utwórz dedykowane konto `familyplan-sms` bez sudo i bez logowania hasłem. Jego specjalny klucz publiczny skonfiguruj wyłącznie w trybie `restrict,command="/usr/bin/python3 -I /usr/local/lib/family-plan-sms/hostinger-sms-env.py"`. Skrypt skopiuj z repozytorium i pozostaw pod kontrolą roota. Katalog `/var/lib/family-plan-sms` ma należeć do tego konta, z uprawnieniami `0700`. Forced command zapisuje tylko plik `sms.env` z trybem `0600`; nie może uruchomić normalnej powłoki ani Dockera.
+2. Ustaw prywatny klucz tego konta jako GitHub Actions secret `HOSTINGER_SMS_SSH_KEY`, a adres SSH i wcześniej zweryfikowaną linię known_hosts jako repository variables `HOSTINGER_SMS_SSH_HOST` i `HOSTINGER_SMS_SSH_KNOWN_HOSTS`. Nie używaj prywatnego klucza roota. Jeśli token jest ustawiony, a to połączenie nie działa, wydanie zakończy się przed wywołaniem aktualizacji kontenerów.
+3. W aktualnie zapisanym projekcie Docker Managera zastosuj wyłącznie sekcje `env_file` z wersji produkcyjnej dla `app` i `cron`. Usuń z ich sekcji `environment` ewentualne wpisy `SMS_API_TOKEN`, które nadpisywałyby plik. Nie zastępuj całego projektu ani jego istniejącego `.env`. Waliduj Compose bez wyświetlania rozwiniętej konfiguracji. `worker` i `timetable-sync` nie dostają tokena.
+4. `SMS_API_SENDER`, `SMS_API_ENABLED` i `SMS_REMINDERS_ENABLED` pozostają osobnymi ustawieniami na VPS. Domyślne `0` nie pozwoli na wysłanie żadnej wiadomości po samym wydaniu.
+
+Usunięcie sekretu w GitHub nie cofa dostępu po stronie SMSAPI. Przy wycofaniu tokena usuń go również z VPS i unieważnij w SMSAPI. Nie drukuj pliku sekretu przy testach.
