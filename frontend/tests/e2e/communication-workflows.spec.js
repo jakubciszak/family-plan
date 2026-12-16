@@ -200,3 +200,53 @@ test.describe('compact workflows navigation', () => {
         await expect(page.getByRole('button', { name: 'Workflows', exact: true })).toHaveCount(0);
     });
 });
+
+test('event catalog groups real product actions and marks event workflows simulation-only', async ({ page }) => {
+    await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }));
+    await setupAuthenticatedSession(page, 'user');
+    await page.route('**/api/teams', (route) => route.fulfill({ json: mockApiResponses.userTeams }));
+    const item = { id: 'events-1', revision: 1, definition: { name: 'Events', graph: {
+        nodes: [
+            { id: 'start', kind: 'event', value: 'task_execution.completed', position: { x: 25, y: 120 } },
+            { id: 'end', kind: 'end', value: '', position: { x: 260, y: 120 } },
+        ],
+        edges: [{ from: 'start', port: 'next', to: 'end' }],
+    } } };
+    const catalog = {
+        eventGroups: {
+            tasks: ['task_execution.completed', 'task_execution.taken'],
+            points: ['points.awarded'],
+            money: ['allowance.payout_confirmed'],
+            people: ['user.logged_in'],
+        },
+        events: ['task_execution.completed', 'task_execution.taken', 'points.awarded', 'allowance.payout_confirmed', 'user.logged_in'],
+        segments: ['active_members'],
+    };
+    await page.route('**/api/teams/team-1/communication-workflows', (route) =>
+        route.fulfill({ json: { drafts: [item], publications: {}, catalog } }));
+    await page.route('**/api/teams/team-1/communication-workflows/events-1', async (route) => {
+        const { definition, revision } = route.request().postDataJSON();
+        expect(revision).toBe(1);
+        expect(definition.graph.nodes[0].value).toBe('allowance.payout_confirmed');
+        await route.fulfill({ json: { ...item, revision: 2, definition } });
+    });
+
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Workflows', exact: true }).click();
+    await page.locator('.communication-workflows-list select').selectOption('events-1');
+    const publish = page.getByRole('button', { name: 'Publish workflow', exact: true });
+    await expect(publish).toBeDisabled();
+    await page.getByRole('button', { name: 'Block settings: Event', exact: true }).click();
+    const modal = page.getByRole('dialog');
+    const events = modal.getByRole('combobox', { name: 'Event', exact: true });
+    await expect(events.locator('optgroup')).toHaveCount(4);
+    await expect(events.locator('option[value="task_execution.taken"]')).toHaveText('Task taken');
+    await expect(events.locator('option[value="points.awarded"]')).toHaveText('Points awarded');
+    await expect(events.locator('option[value="user.logged_in"]')).toHaveText('Successful sign-in');
+    await expect(modal.getByText('Events can be saved and simulated. They do not trigger delivery yet.')).toBeVisible();
+    await events.selectOption({ label: 'Payout confirmed' });
+    await modal.getByRole('button', { name: 'Close' }).last().click();
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(page.getByText('Draft saved. Workflow is not active.')).toBeVisible();
+    await expect(publish).toBeDisabled();
+});

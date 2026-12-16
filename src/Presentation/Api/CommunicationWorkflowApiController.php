@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Presentation\Api;
 
 use App\Notifications\Communication\Domain\Workflow\WorkflowDraft;
+use App\Notifications\Communication\Domain\Workflow\WorkflowEventCatalog;
 use App\Notifications\Communication\Infrastructure\Persistence\WorkflowDraftStore;
 use App\Notifications\Communication\Infrastructure\Persistence\WorkflowPublicationStore;
 use App\Shared\Domain\Clock\ClockInterface;
@@ -36,7 +37,8 @@ final class CommunicationWorkflowApiController extends AbstractController
     {
         $team = $this->verifiedTeam($teamId, $actor);
         return $this->privateJson(['drafts' => $this->drafts->all($team), 'publications' => $this->publications->all($team), 'catalog' => [
-            'events' => WorkflowDraft::EVENTS, 'segments' => WorkflowDraft::SEGMENTS,
+            'events' => WorkflowEventCatalog::events(), 'eventGroups' => WorkflowEventCatalog::groups(),
+            'segments' => WorkflowDraft::SEGMENTS,
         ]]);
     }
 
