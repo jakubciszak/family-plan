@@ -41,7 +41,7 @@ final class WorkflowGraph
             $value = $node['value'] ?? null;
             if (!is_string($value) || match ($kind) {
                 'schedule' => !preg_match('/^(?:0[89]|1[0-9]|2[01]):[0-5][0-9]$/D', $value),
-                'event' => !in_array($value, WorkflowDraft::EVENTS, true),
+                'event' => !WorkflowEventCatalog::contains($value),
                 'segment' => !in_array($value, WorkflowDraft::SEGMENTS, true),
                 'sms', 'push' => mb_strlen($value) > 160 || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value),
                 'end' => $value !== '',

@@ -101,6 +101,8 @@ function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
     const suppressClick = useRef(false);
     const [touchDrop, setTouchDrop] = useState(null);
     const { nodes: blocks, edges: links } = graph;
+    const eventHelp = useId();
+    const eventOption = (event) => <option key={event} value={event}>{tr('events.' + event.replaceAll('.', '_'))}</option>;
     const block = blocks.find(({ id }) => id === selection?.node);
     const edge = links.find((link) => edgeId(link) === selection?.edge);
     const traced = useMemo(() => new Set(preview?.steps?.map(({ node }) => node)), [preview]);
@@ -259,9 +261,14 @@ function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
                 <p>{tr('blocks.' + block.kind)}</p>
                 {block.kind === 'schedule' && <label>{tr('at')}<input type="time" min="08:00" max="21:59"
                     value={block.value} onChange={(e) => changeValue(e.target.value)} /></label>}
-                {block.kind === 'event' && <label>{tr('event')}<select value={block.value} onChange={(e) => changeValue(e.target.value)}>
-                    {catalog.events.map((event) => <option key={event} value={event}>{tr('events.' + event.replaceAll('.', '_'))}</option>)}
-                </select></label>}
+                {block.kind === 'event' && <>
+                    <label>{tr('event')}<select value={block.value} aria-describedby={eventHelp} onChange={(e) => changeValue(e.target.value)}>
+                        {catalog.eventGroups ? Object.entries(catalog.eventGroups).map(([group, events]) =>
+                            <optgroup key={group} label={tr('eventGroups.' + group)}>{events.map(eventOption)}</optgroup>)
+                            : catalog.events.map(eventOption)}
+                    </select></label>
+                    <p id={eventHelp}>{tr('eventPreviewOnly')}</p>
+                </>}
                 {block.kind === 'segment' && <label>{tr('segment')}<select value={block.value} onChange={(e) => changeValue(e.target.value)}>
                     {catalog.segments.map((value) => <option key={value} value={value}>{tr('segments.' + value)}</option>)}
                 </select></label>}

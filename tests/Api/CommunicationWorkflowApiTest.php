@@ -30,7 +30,12 @@ final class CommunicationWorkflowApiTest extends ApiTestCase
         $super = $this->authenticate(Role::ADMIN);
         self::assertSame(403, $this->postJson($path . '/preview', ['definition' => $definition])->getStatusCode());
         $this->loginAs($admin);
-        self::assertSame([], $this->getJson($path)['drafts']);
+        $listing = $this->getJson($path);
+        self::assertSame([], $listing['drafts']);
+        self::assertSame($listing['catalog']['events'], array_merge(...array_values($listing['catalog']['eventGroups'])));
+        self::assertContains('task_execution.taken', $listing['catalog']['eventGroups']['tasks']);
+        self::assertContains('allowance.payout_confirmed', $listing['catalog']['eventGroups']['money']);
+        self::assertContains('user.logged_in', $listing['catalog']['eventGroups']['people']);
         $sample = ['active' => true, 'completedToday' => 0, 'streakAtRisk' => true];
         $preview = $this->assertJsonResponse($this->postJson($path . '/preview', ['definition' => $definition, 'sample' => $sample]));
         self::assertSame('preview_only', $preview['steps'][2]['result']);

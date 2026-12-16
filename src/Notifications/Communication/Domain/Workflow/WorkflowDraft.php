@@ -6,7 +6,6 @@ namespace App\Notifications\Communication\Domain\Workflow;
 
 final class WorkflowDraft
 {
-    public const EVENTS = ['task_execution.completed', 'points.awarded'];
     public const SEGMENTS = ['active_members', 'no_task_completed_today', 'streak_at_risk', 'open_chores', 'available_task'];
 
     /**
@@ -27,7 +26,7 @@ final class WorkflowDraft
         }
 
         $start = match ($trigger['type'] ?? null) {
-            'event' => in_array($trigger['event'] ?? null, self::EVENTS, true)
+            'event' => WorkflowEventCatalog::contains($trigger['event'] ?? null)
                 ? ['type' => 'event', 'event' => $trigger['event']] : null,
             'schedule' => is_string($trigger['at'] ?? null) && preg_match('/^(?:0[89]|1[0-9]|2[01]):[0-5][0-9]$/D', $trigger['at'])
                 ? ['type' => 'schedule', 'at' => $trigger['at'], 'timezone' => 'Europe/Warsaw'] : null,
