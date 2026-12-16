@@ -29,6 +29,10 @@ const teamService = {
         return await apiClient.get(`/api/teams/${teamId}/members`);
     },
 
+    addMemberPhone(teamId, userId, phoneNumber) {
+        return apiClient.put('/api/teams/' + teamId + '/members/' + userId + '/phone-number', { phoneNumber });
+    },
+
     setGuardianSms(teamId, userId, required) {
         return apiClient.put('/api/teams/' + teamId + '/members/' + userId + '/guardian-sms', { required });
     },

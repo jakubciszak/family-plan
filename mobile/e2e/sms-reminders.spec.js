@@ -36,3 +36,20 @@ test('verified guardian changes only the child setting, without sending SMS', as
   expect(app.lastSent('PUT', '/api/teams/' + team + '/members/' + child.userId + '/guardian-sms').body).toEqual({ required: true });
   expect(app.sent('POST', '/api/teams/' + team + '/members/' + child.userId + '/sms')).toEqual([]);
 });
+
+test('group admin fills a missing phone without sending SMS', async ({ app, page }) => {
+  const team = app.world.teams[0].id;
+  const member = app.world.members[team].find((item) => item.role === 'member');
+  member.canAddPhoneNumber = true;
+  await app.signIn();
+  await app.goTo('Zespoły');
+
+  await page.getByRole('button', { name: 'SMS do: ' + member.userName }).click();
+  await page.getByLabel('Numer telefonu członka', { exact: true }).fill('500 000 123');
+  await page.getByRole('button', { name: 'Zapisz numer', exact: true }).click();
+  await expect(page.getByText('Numer telefonu zapisany.')).toBeVisible();
+  await expect(page.getByLabel('Numer telefonu członka', { exact: true })).toHaveCount(0);
+  const base = '/api/teams/' + team + '/members/' + member.userId;
+  expect(app.lastSent('PUT', base + '/phone-number').body).toEqual({ phoneNumber: '500 000 123' });
+  expect(app.sent('POST', base + '/sms')).toEqual([]);
+});

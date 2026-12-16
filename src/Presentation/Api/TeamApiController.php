@@ -25,6 +25,7 @@ use App\TeamManagement\Domain\ReadModel\TeamMembership;
 use App\TeamManagement\Domain\Repository\TeamInvitationRepositoryInterface;
 use App\TeamManagement\Domain\Repository\TeamRepositoryInterface;
 use App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface;
+use App\UserManagement\Domain\Entity\User;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
 use App\UserSettings\Application\Service\Personalisations;
 use OpenApi\Attributes as OA;
@@ -243,10 +244,13 @@ class TeamApiController extends AbstractController
         $members = $this->queryBus->dispatch(new GetTeamMembersQuery($id))
             ->last(HandledStamp::class)->getResult();
 
+        $actor = $this->getUser();
+        $canManagePhones = $actor instanceof User && $actor->isActive()
+            && $this->memberships->isAdmin($this->currentUserId(), $teamId);
         $controls = $this->guardianSms->controls($teamId, $this->currentUserId());
         $payload = [
-            'members' => array_map(function (TeamMembership $member) use ($controls): array {
-                $data = $this->serializeMember($member);
+            'members' => array_map(function (TeamMembership $member) use ($controls, $canManagePhones): array {
+                $data = $this->serializeMember($member, $canManagePhones);
                 $id = $member->userId()->value();
                 if (array_key_exists($id, $controls)) {
                     $data['guardianSmsRequired'] = $controls[$id];
@@ -476,7 +480,7 @@ class TeamApiController extends AbstractController
             ->id();
     }
 
-    private function serializeMember(TeamMembership $member): array
+    private function serializeMember(TeamMembership $member, bool $canManagePhones): array
     {
         $user = $this->userRepository->findById($member->userId());
         $own = $this->personalisations->of($member->userId());
@@ -490,6 +494,8 @@ class TeamApiController extends AbstractController
             'role' => $member->role()->value(),
             'joinedAt' => $member->joinedAt()->format('c'),
             'face' => $this->personalisations->face($own),
+            ...($canManagePhones && $user?->isActive() && $user->phoneNumber() === null
+                ? ['canAddPhoneNumber' => true] : []),
         ];
     }
 

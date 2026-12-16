@@ -1057,6 +1057,17 @@
       "not_found": "Ta osoba nie należy już do zespołu."
     }
   },
+  "memberPhone": {
+    "label": "Numer telefonu członka",
+    "save": "Zapisz numer",
+    "hint": "Numer trafi do konta członka. Zapis nie włącza powiadomień ani nie wysyła SMS-a.",
+    "saved": "Numer telefonu zapisany.",
+    "errors": {
+      "invalid_phone": "Wpisz poprawny numer telefonu.",
+      "phone_already_set": "Na koncie jest już zapisany numer. Tylko właściciel konta może go zmienić.",
+      "generic": "Nie udało się zapisać numeru."
+    }
+  },
   "guardianSms": {
     "required": "Wymagaj SMS-ów w tej grupie",
     "hint": "To ustawienie opiekuna dla tego dziecka. Nie wysyła SMS-a i nie uruchamia automatycznych przypomnień.",

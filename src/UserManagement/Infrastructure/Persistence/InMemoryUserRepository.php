@@ -19,6 +19,17 @@ final class InMemoryUserRepository implements UserRepositoryInterface
         $this->users[$user->id()->value()] = $user;
     }
 
+    public function addPhoneNumberIfMissing(Uuid $id, string $normalizedNumber): bool
+    {
+        $user = $this->findById($id);
+        if (!$user?->isActive() || $user->phoneNumber() !== null) {
+            return false;
+        }
+        $user->updatePhoneNumber($normalizedNumber);
+
+        return true;
+    }
+
     public function findById(Uuid $id): ?User
     {
         return $this->users[$id->value()] ?? null;

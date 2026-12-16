@@ -27,6 +27,7 @@ import {
   acceptInvitation,
   sendSms,
   setGuardianSms,
+  addMemberPhone,
   createTeam,
   inviteToTeam,
   readTeamMembers,
@@ -63,8 +64,33 @@ export default function TeamsScreen() {
   const [said, setSaid] = useState<string | null>(null);
   const [smsTarget, setSmsTarget] = useState<{ team: Team; member: Member } | null>(null);
   const [smsText, setSmsText] = useState('');
+  const [phoneText, setPhoneText] = useState('');
   const [smsError, setSmsError] = useState<string | null>(null);
   const [smsBusy, setSmsBusy] = useState(false);
+
+  const saveMissingPhone = async () => {
+    if (smsBusy || !smsTarget?.member.canAddPhoneNumber || !phoneText.trim()) return;
+    const { team, member } = smsTarget;
+    setSmsBusy(true);
+    setSmsError(null);
+    const markSaved = () => {
+      const patch = (item: Member) => item.userId === member.userId ? { ...item, canAddPhoneNumber: false } : item;
+      setCrew((current) => ({ ...current, [team.id]: (current[team.id] ?? []).map(patch) }));
+      setSmsTarget((target) => target ? { ...target, member: patch(target.member) } : target);
+      setPhoneText('');
+    };
+    try {
+      await addMemberPhone(team.id, member.userId, phoneText.trim());
+      markSaved();
+      setSaid(t('memberPhone.saved'));
+    } catch (error) {
+      const code = (error instanceof ApiError ? (error.body as { error?: string } | null)?.error : null);
+      if (code === 'phone_already_set') markSaved();
+      setSmsError(t('memberPhone.errors.' + code, { defaultValue: t('memberPhone.errors.generic') }));
+    } finally {
+      setSmsBusy(false);
+    }
+  };
 
   const toggleGuardianSms = async (required: boolean) => {
     if (smsBusy || !smsTarget || typeof smsTarget.member.guardianSmsRequired !== 'boolean') return;
@@ -290,6 +316,7 @@ export default function TeamsScreen() {
                         accessibilityLabel={t('manualSms.title', { name: member.userName })}
                         onPress={() => {
                           setSmsText('');
+                          setPhoneText('');
                           setSmsError(null);
                           setSmsTarget({ team, member });
                         }}
@@ -405,6 +432,15 @@ export default function TeamsScreen() {
         <Dialog visible={Boolean(smsTarget)} onDismiss={() => !smsBusy && setSmsTarget(null)}>
           <Dialog.Title>{t('manualSms.title', { name: smsTarget?.member.userName })}</Dialog.Title>
           <Dialog.Content style={styles.dialog}>
+            {smsTarget?.member.canAddPhoneNumber ? (
+              <View>
+                <TextInput mode="outlined" label={t('memberPhone.label')} accessibilityLabel={t('memberPhone.label')}
+                  keyboardType="phone-pad" autoComplete="off" maxLength={40}
+                  value={phoneText} onChangeText={setPhoneText} disabled={smsBusy} />
+                <Button disabled={smsBusy || !phoneText.trim()} onPress={() => void saveMissingPhone()}>{t('memberPhone.save')}</Button>
+                <Text>{t('memberPhone.hint')}</Text>
+              </View>
+            ) : null}
             {typeof smsTarget?.member.guardianSmsRequired === 'boolean' ? (
               <View>
                 <Text>{t('guardianSms.required')}</Text>

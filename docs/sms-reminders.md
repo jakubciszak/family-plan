@@ -1,8 +1,9 @@
 # SMS w Family Plan
 
 W WWW i aplikacji mobilnej:
-- **Konto → Numer telefonu do SMS**: członek zespołu zapisuje lub usuwa swój numer. W **Ustawienia → Powiadomienia** włącza SMS. Numer jest deklarowany przez właściciela konta, a nie zweryfikowany przez operatora. Sprawdź z domownikami poprawność numerów przed uruchomieniem.
-- **Zespoły → członkowie → SMS**: administrator tego zespołu może wysłać wiadomość do wskazanego członka. Nie da się wpisać obcego numeru w formularzu wysyłki. Limit to jedna próba na wysyłającego na 60 sekund. Komunikat „przyjęto” nie jest potwierdzeniem doręczenia.
+- **Konto → Numer telefonu do SMS**: członek zespołu może zapisać, zmienić lub usunąć swój numer. W **Ustawienia → Powiadomienia** włącza SMS. Numer nie jest zweryfikowany przez operatora. Sprawdź z domownikami poprawność numerów przed uruchomieniem.
+- **Zespoły → członkowie → SMS**: aktywny administrator tego zespołu może uzupełnić brakujący numer aktywnego członka, także bez roli superadministratora. Numer trafia do konta członka; administrator grupy nie może odczytać ani nadpisać zapisanego numeru. Zapis nie włącza powiadomień i nie wysyła wiadomości.
+- Ręczna wysyłka z tego okna działa tylko na zapisany numer członka. Limit to jedna próba na wysyłającego na 60 sekund. Komunikat „przyjęto” nie jest potwierdzeniem doręczenia.
 - **Zespoły → Automatyczne SMS-y**: dla każdej reguły ustaw treść i godzinę (domyślnie 17:00, Europe/Warsaw). Sam zapis nie wysyła testowej wiadomości. Wysyłka obejmuje tylko aktywnych członków tego zespołu z zapisanym numerem i włączonym kanałem SMS.
 
 ## Reguły

@@ -30,6 +30,7 @@ export type Member = {
   joinedAt: string;
   face: Face | null;
   guardianSmsRequired?: boolean;
+  canAddPhoneNumber?: boolean;
 };
 
 export type Invitation = {
@@ -88,6 +89,9 @@ export const readTeamMembers = (teamId: string): Promise<{ members: Member[]; in
 
 export const sendSms = (teamId: string, userId: string, message: string): Promise<{ status: 'accepted' }> =>
   apiClient.post(`/api/teams/${teamId}/members/${userId}/sms`, { message });
+
+export const addMemberPhone = (teamId: string, userId: string, phoneNumber: string): Promise<{ canAddPhoneNumber: false }> =>
+  apiClient.put('/api/teams/' + teamId + '/members/' + userId + '/phone-number', { phoneNumber });
 
 export const setGuardianSms = (teamId: string, userId: string, required: boolean): Promise<{ required: boolean }> =>
   apiClient.put('/api/teams/' + teamId + '/members/' + userId + '/guardian-sms', { required });
