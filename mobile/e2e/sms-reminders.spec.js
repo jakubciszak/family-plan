@@ -1,7 +1,7 @@
 const { test, expect } = require('./app');
 
 test('administrator edits the evening SMS on a mobile viewport', async ({ app, page }) => {
-  app.world.me.role = 'ROLE_ADMIN';
+  app.world.me.role = 'ROLE_USER';
   const team = app.world.teams[0].id;
   app.world.smsConfigured = true;
   app.world.smsReminderRules[team] = [
@@ -9,6 +9,7 @@ test('administrator edits the evening SMS on a mobile viewport', async ({ app, p
   ];
   await app.signIn();
   await app.goTo('Zespoły');
+  await expect(page.getByLabel(/SMS do:/).first()).toBeVisible();
   await expect(page.getByText('Zagrożona seria', { exact: true })).toBeVisible();
   await page.getByLabel('Reguła włączona', { exact: true }).click();
   await app.field('Godzina (GG:MM)').fill('17:10');

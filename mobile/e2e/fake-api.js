@@ -476,7 +476,7 @@ const route$ = async (world, call) => {
 const teams = (world, { method, rest, body }) => {
   if (rest[1] === 'sms-reminders') {
     const [teamId, , event] = rest;
-    if (world.me.role !== 'ROLE_ADMIN' || byId(world.teams, teamId)?.role !== 'admin') {
+    if (byId(world.teams, teamId)?.role !== 'admin') {
       return ok({ error: 'forbidden' }, 403);
     }
     const rules = world.smsReminderRules[teamId] ??= [

@@ -18,7 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 #[Route('/api/teams/{teamId}/sms-reminders', name: 'api_team_sms_reminders_')]
-#[IsGranted('ROLE_ADMIN')]
+#[IsGranted('ROLE_USER')]
 final class SmsReminderApiController extends AbstractController
 {
     public function __construct(
@@ -89,7 +89,7 @@ final class SmsReminderApiController extends AbstractController
         }
         $account = $this->getUser();
         $user = $account === null ? null : $this->users->findByEmail(Email::fromString($account->getUserIdentifier()));
-        if ($user === null || !$user->isActive() || !$user->isAdmin() || !$this->memberships->isAdmin($user->id(), $team)) {
+        if ($user === null || !$user->isActive() || !$this->memberships->isAdmin($user->id(), $team)) {
             throw $this->createAccessDeniedException('Only the team admin can manage SMS reminders');
         }
 

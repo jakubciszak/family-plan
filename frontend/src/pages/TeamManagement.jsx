@@ -169,7 +169,6 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
 
     const iAdministerThisTeam = selectedTeam?.role === 'admin'
         || members.some((entry) => entry.userId === user?.id && entry.role === 'admin');
-    const canManageTeamSms = selectedTeam?.role === 'admin' && user?.role === 'ROLE_ADMIN';
 
     const roleLabel = (role) =>
         t(`teams.role${role.charAt(0).toUpperCase()}${role.slice(1)}`);
@@ -304,7 +303,7 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                         </form>
                     )}
 
-                    {canManageTeamSms && <SmsReminderRules teamId={selectedTeam.id} key={selectedTeam.id} />}
+                    {iAdministerThisTeam && <SmsReminderRules teamId={selectedTeam.id} key={selectedTeam.id} />}
 
                     <h3>{t('teams.members')}</h3>
                     <div className="members-list">
@@ -331,7 +330,7 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                                         {roleLabel(member.role)}
                                     </span>
                                 </div>
-                                {canManageTeamSms && (
+                                {iAdministerThisTeam && (
                                     <Button variant="text" onClick={() => {
                                         setSmsText('');
                                         setSmsError(null);

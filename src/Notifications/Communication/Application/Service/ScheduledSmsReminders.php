@@ -66,7 +66,7 @@ final readonly class ScheduledSmsReminders
 
             $team = Uuid::fromString($rule['team_id']);
             $owner = $this->users->findById(Uuid::fromString($rule['owner_id']));
-            if ($owner === null || !$owner->isActive() || !$owner->isAdmin() || !$this->memberships->isAdmin($owner->id(), $team)) {
+            if ($owner === null || !$owner->isActive() || !$this->memberships->isAdmin($owner->id(), $team)) {
                 continue;
             }
 
