@@ -1105,7 +1105,7 @@
     "paletteHint": "Przeciągnij blok na płótno lub kliknij, aby go dodać.",
     "canvas": "Płótno workflow",
     "inspector": "Ustawienia bloku",
-    "canvasHint": "Połącz kropki na blokach. Kliknij blok lub strzałkę, żeby edytować albo usunąć.",
+    "canvasHint": "Połącz porty bloków. Ustawienia otworzysz dwuklikiem albo przyciskiem „…”.",
     "emptyMessage": "Wpisz treść wiadomości",
     "nonMatchEnd": "Zakończ ścieżkę",
     "noAction": "W tej ścieżce nie ma wysyłki.",
@@ -1144,7 +1144,16 @@
     "discardEdits": "Odrzucić niezapisane zmiany?",
     "savedLiveUnchanged": "Szkic zapisany. Dotychczasowa opublikowana wersja nadal działa.",
     "sampleChores": "Ma dziś otwarty obowiązek",
-    "sampleAvailable": "Ma dziś dostępne zadanie"
+    "sampleAvailable": "Ma dziś dostępne zadanie",
+    "navTitle": "Workflow",
+    "team": "Zespół",
+    "teamLoadError": "Nie udało się pobrać zespołów.",
+    "noManagedTeams": "Nie administrujesz żadnym zespołem.",
+    "fullscreen": "Pełny ekran",
+    "exitFullscreen": "Wyjdź z pełnego ekranu",
+    "editBlock": "Ustawienia bloku",
+    "connectionSettings": "Ustawienia połączenia",
+    "closeSettings": "Zamknij"
   },
   "memberPhone": {
     "label": "Numer telefonu członka",

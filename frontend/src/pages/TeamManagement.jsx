@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import teamService from '../services/teamService';
 import SmsReminderRules from '../components/SmsReminderRules';
-import CommunicationWorkflows from '../components/CommunicationWorkflows';
 import {
     Button,
     Dialog,
@@ -348,7 +347,6 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                     )}
 
                     {iAdministerThisTeam && <SmsReminderRules teamId={selectedTeam.id} key={selectedTeam.id} />}
-                    {iAdministerThisTeam && <CommunicationWorkflows teamId={selectedTeam.id} key={'workflow-' + selectedTeam.id} />}
 
                     <h3>{t('teams.members')}</h3>
                     <div className="members-list">

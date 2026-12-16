@@ -16,6 +16,7 @@ import NotificationEvents from './pages/NotificationEvents';
 import PushAnnouncement from './pages/PushAnnouncement';
 import SchoolTimetable from './pages/SchoolTimetable';
 import TeamManagement from './pages/TeamManagement';
+import WorkflowWorkspace from './pages/WorkflowWorkspace';
 import TaskTypeManagement from './pages/TaskTypeManagement';
 import Account from './pages/Account';
 import UserAccounts from './pages/UserAccounts';
@@ -102,6 +103,7 @@ function App() {
     const [showRegister, setShowRegister] = React.useState(false);
     const [inviteToken, setInviteToken] = React.useState(null);
     const [administersTeam, setAdministersTeam] = React.useState(false);
+    const [workflowDirty, setWorkflowDirty] = React.useState(false);
     const [taskPlan, setTaskPlan] = React.useState(null);
     const [actionFocus, setActionFocus] = React.useState(false);
     const [calendarFocus, setCalendarFocus] = React.useState(false);
@@ -220,6 +222,12 @@ function App() {
         );
     }
 
+    const navigate = (page) => {
+        if (page !== currentPage && currentPage === 'workflows' && workflowDirty
+            && !window.confirm(t('communicationWorkflows.discardEdits'))) return;
+        setCurrentPage(page);
+    };
+
     const isSuperAdmin = user?.role === 'ROLE_ADMIN';
     const manages = isSuperAdmin || administersTeam;
 
@@ -244,6 +252,7 @@ function App() {
         ...chosenNav
             .map((id) => allNavItems[id])
             .filter((item) => item && (!item.needsManaging || manages)),
+        ...(administersTeam ? [{ id: 'workflows', icon: 'actionPlans', label: t('communicationWorkflows.navTitle') }] : []),
         ...(manages ? [
             { id: 'push-announcement', icon: 'send', label: t('nav.pushAnnouncement'), shortLabel: t('nav.pushAnnouncementShort') },
             { id: 'school-timetable', icon: 'calendar', label: t('nav.schoolTimetable'), shortLabel: t('nav.schoolTimetableShort') },
@@ -256,7 +265,7 @@ function App() {
     ];
 
     return (
-        <NotificationsProvider onNavigate={setCurrentPage}>
+        <NotificationsProvider onNavigate={navigate}>
         <div className={`app${actionFocus ? ' app--action-focus' : ''}`}>
             {!actionFocus && !calendarFocus && <>
             <header className={`app-header${scrolled ? ' app-header--scrolled' : ''}`}>
@@ -271,15 +280,15 @@ function App() {
                     themeMode={themeMode}
                     onThemeModeChange={setThemeMode}
                     onLogout={handleLogout}
-                    onOpenAccount={() => setCurrentPage('account')}
-                    onOpenPersonalise={() => setCurrentPage('personalise')}
+                    onOpenAccount={() => navigate('account')}
+                    onOpenPersonalise={() => navigate('personalise')}
                 />
             </header>
 
             <AppNavigation
                 items={navItems}
                 currentPage={currentPage}
-                onSelect={setCurrentPage}
+                onSelect={navigate}
                 windowClass={windowClass}
                 appTitle={t('app.title')}
             />
@@ -312,6 +321,7 @@ function App() {
                         onInspectMember={(member) => { setInspectedMember(member); setCurrentPage('member'); }}
                     />
                 )}
+                {currentPage === 'workflows' && administersTeam && <WorkflowWorkspace key={user.id} onDirtyChange={setWorkflowDirty} />}
                 {currentPage === 'allowance' && <Allowance user={user} />}
                 {currentPage === 'personalise' && <Personalise user={user} />}
                 {currentPage === 'task-types' && <TaskTypeManagement />}

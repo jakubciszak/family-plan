@@ -1097,7 +1097,7 @@
     "paletteHint": "Drag a block onto the canvas or click to add it.",
     "canvas": "Workflow canvas",
     "inspector": "Block settings",
-    "canvasHint": "Connect the dots on blocks. Select a block or arrow to edit or delete it.",
+    "canvasHint": "Connect the ports on blocks. Double-click a block or use “…” to edit it.",
     "emptyMessage": "Enter message text",
     "nonMatchEnd": "End this path",
     "noAction": "No messages on this path.",
@@ -1136,7 +1136,16 @@
     "discardEdits": "Discard unsaved changes?",
     "savedLiveUnchanged": "Draft saved. The previously published revision stays active.",
     "sampleChores": "Has an open chore today",
-    "sampleAvailable": "Has an available task today"
+    "sampleAvailable": "Has an available task today",
+    "navTitle": "Workflows",
+    "team": "Team",
+    "teamLoadError": "Could not load teams.",
+    "noManagedTeams": "You do not administer any team.",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Exit full screen",
+    "editBlock": "Block settings",
+    "connectionSettings": "Connection settings",
+    "closeSettings": "Close"
   },
   "memberPhone": {
     "label": "Member phone number",
