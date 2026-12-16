@@ -29,8 +29,33 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
     const [memberToRemove, setMemberToRemove] = useState(null);
     const [smsTarget, setSmsTarget] = useState(null);
     const [smsText, setSmsText] = useState('');
+    const [phoneText, setPhoneText] = useState('');
     const [smsError, setSmsError] = useState(null);
     const [smsBusy, setSmsBusy] = useState(false);
+
+    const saveMissingPhone = async () => {
+        if (smsBusy || !smsTarget?.member.canAddPhoneNumber || !phoneText.trim()) return;
+        const { teamId, member } = smsTarget;
+        setSmsBusy(true);
+        setSmsError(null);
+        const markSaved = () => {
+            const patch = (item) => item.userId === member.userId ? { ...item, canAddPhoneNumber: false } : item;
+            setMembers((items) => items.map(patch));
+            setSmsTarget((target) => target ? { ...target, member: patch(target.member) } : target);
+            setPhoneText('');
+        };
+        try {
+            await teamService.addMemberPhone(teamId, member.userId, phoneText.trim());
+            markSaved();
+            setToast(t('memberPhone.saved'));
+        } catch (error) {
+            const code = error.response?.data?.error;
+            if (code === 'phone_already_set') markSaved();
+            setSmsError(t('memberPhone.errors.' + code, { defaultValue: t('memberPhone.errors.generic') }));
+        } finally {
+            setSmsBusy(false);
+        }
+    };
 
     const setGuardianSms = async (required) => {
         if (smsBusy || !smsTarget || typeof smsTarget.member.guardianSmsRequired !== 'boolean') return;
@@ -351,6 +376,7 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                                 {iAdministerThisTeam && (
                                     <Button variant="text" onClick={() => {
                                         setSmsText('');
+                                        setPhoneText('');
                                         setSmsError(null);
                                         setSmsTarget({ teamId: selectedTeam.id, member });
                                     }}>{t('manualSms.open')}</Button>
@@ -446,6 +472,15 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                     <Button disabled={smsBusy || !smsText.trim()} onClick={sendSms}>{t('manualSms.send')}</Button>
                 </>}
             >
+                {smsTarget?.member.canAddPhoneNumber && (
+                    <div>
+                        <label htmlFor="member-phone-number">{t('memberPhone.label')}</label>
+                        <input id="member-phone-number" type="tel" autoComplete="off" maxLength={40}
+                            value={phoneText} disabled={smsBusy} onChange={(event) => setPhoneText(event.target.value)} />
+                        <Button disabled={smsBusy || !phoneText.trim()} onClick={saveMissingPhone}>{t('memberPhone.save')}</Button>
+                        <p>{t('memberPhone.hint')}</p>
+                    </div>
+                )}
                 {typeof smsTarget?.member.guardianSmsRequired === 'boolean' && (
                     <div>
                         <label>

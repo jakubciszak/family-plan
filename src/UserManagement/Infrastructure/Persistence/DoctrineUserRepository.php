@@ -24,6 +24,20 @@ final class DoctrineUserRepository implements UserRepositoryInterface
         $this->entityManager->flush();
     }
 
+    public function addPhoneNumberIfMissing(Uuid $id, string $normalizedNumber): bool
+    {
+        return $this->entityManager->createQueryBuilder()
+            ->update(User::class, 'u')
+            ->set('u.phoneNumber', ':phoneNumber')
+            ->set('u.updatedAt', ':updatedAt')
+            ->where('u.id = :id AND u.isActive = true AND u.phoneNumber IS NULL')
+            ->setParameter('id', $id->value())
+            ->setParameter('phoneNumber', $normalizedNumber)
+            ->setParameter('updatedAt', new \DateTimeImmutable(), 'datetime_immutable')
+            ->getQuery()
+            ->execute() === 1;
+    }
+
     public function findById(Uuid $id): ?User
     {
         return $this->entityManager->find(User::class, $id->value());

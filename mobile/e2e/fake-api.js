@@ -474,6 +474,16 @@ const route$ = async (world, call) => {
 };
 
 const teams = (world, { method, rest, body }) => {
+  if (method === 'PUT' && rest[1] === 'members' && rest[3] === 'phone-number') {
+    const [teamId, , userId] = rest;
+    const member = (world.members[teamId] ?? []).find((item) => item.userId === userId);
+    if (byId(world.teams, teamId)?.role !== 'admin') return ok({ error: 'forbidden' }, 403);
+    if (!member) return ok({ error: 'not_found' }, 404);
+    if (!member.canAddPhoneNumber) return ok({ error: 'phone_already_set' }, 409);
+    member.canAddPhoneNumber = false;
+    return ok({ canAddPhoneNumber: false });
+  }
+
   if (method === 'PUT' && rest[1] === 'members' && rest[3] === 'guardian-sms') {
     const [teamId, , childId] = rest;
     const child = (world.members[teamId] ?? []).find((member) => member.userId === childId);

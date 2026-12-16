@@ -1049,6 +1049,17 @@
       "not_found": "This person no longer belongs to the team."
     }
   },
+  "memberPhone": {
+    "label": "Member phone number",
+    "save": "Save phone number",
+    "hint": "This saves the number to the member’s account. It does not enable notifications or send a text.",
+    "saved": "Phone number saved.",
+    "errors": {
+      "invalid_phone": "Enter a valid phone number.",
+      "phone_already_set": "This account already has a number. Only its owner can change it.",
+      "generic": "Could not save the phone number."
+    }
+  },
   "guardianSms": {
     "required": "Require SMS in this team",
     "hint": "Guardian setting for this child. It does not send an SMS or start automatic reminders.",

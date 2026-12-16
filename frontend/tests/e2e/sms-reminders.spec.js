@@ -78,3 +78,35 @@ test('guardian can enable required SMS for the linked child but not another memb
     await expect(control).toBeChecked();
     expect(writes).toBe(1);
 });
+
+test('group admin can fill in a missing phone without sending SMS', async ({ page }) => {
+    await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }));
+    await setupAuthenticatedSession(page, 'user');
+    await page.route('**/api/teams', (route) => route.fulfill({ json: mockApiResponses.userTeams }));
+    await page.route('**/api/teams/invitations', (route) => route.fulfill({ json: { invitations: [] } }));
+    await page.route('**/api/teams/team-1/members', (route) => route.fulfill({ json: {
+        members: [{ id: 'm-1', userId: 'member-1', userName: 'Alex', userEmail: 'alex@example.com', role: 'member', canAddPhoneNumber: true }],
+    } }));
+    const sends = [];
+    await page.route('**/api/teams/team-1/members/member-1/sms', (route) => {
+        sends.push(route.request().postDataJSON());
+        return route.fulfill({ json: { status: 'accepted' } });
+    });
+    let saved;
+    await page.route('**/api/teams/team-1/members/member-1/phone-number', (route) => {
+        expect(route.request().method()).toBe('PUT');
+        saved = route.request().postDataJSON();
+        return route.fulfill({ json: { canAddPhoneNumber: false } });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Teams', exact: true }).click();
+    await page.getByRole('button', { name: /Family Team/ }).click();
+    await page.locator('.member-card').filter({ hasText: 'Alex' }).getByRole('button', { name: 'SMS', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'SMS to Alex' });
+    await dialog.getByLabel('Member phone number').fill('500 000 123');
+    await dialog.getByRole('button', { name: 'Save phone number' }).click();
+    await expect(page.getByText('Phone number saved.')).toBeVisible();
+    await expect(dialog.getByLabel('Member phone number')).toHaveCount(0);
+    expect(saved).toEqual({ phoneNumber: '500 000 123' });
+    expect(sends).toEqual([]);
+});

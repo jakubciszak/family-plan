@@ -12,6 +12,8 @@ interface UserRepositoryInterface
 {
     public function save(User $user): void;
 
+    public function addPhoneNumberIfMissing(Uuid $id, string $normalizedNumber): bool;
+
     public function findById(Uuid $id): ?User;
 
     public function findByEmail(Email $email): ?User;
