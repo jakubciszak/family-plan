@@ -1059,7 +1059,6 @@
   },
   "communicationWorkflows": {
     "title": "Komunikacja: workflow",
-    "draftMode": "Tylko szkice",
     "description": "Zbuduj workflow na płótnie. Szkic i symulacja nie wysyłają wiadomości.",
     "workflow": "Workflow",
     "newDraft": "Nowy szkic",
@@ -1096,7 +1095,9 @@
     "segments": {
       "active_members": "Aktywni członkowie",
       "no_task_completed_today": "Bez wykonanego zadania dzisiaj",
-      "streak_at_risk": "Seria zagrożona"
+      "streak_at_risk": "Seria zagrożona",
+      "open_chores": "Otwarte obowiązki na dziś",
+      "available_task": "Dostępne zadanie, nic nie wykonano dzisiaj"
     },
     "warsaw": "Warszawa",
     "loadingCanvas": "Wczytywanie płótna…",
@@ -1126,7 +1127,24 @@
       "next": "Dalej",
       "yes": "Pasuje",
       "no": "Nie pasuje"
-    }
+    },
+    "publication": "Publikacja workflow",
+    "liveRevision": "Aktywna wersja {{revision}}",
+    "pausedRevision": "Wstrzymany",
+    "notPublished": "Nieopublikowany",
+    "liveHint": "Zapisz szkic, a potem opublikuj. Działa: harmonogram → segment (otwarte obowiązki, dostępne zadanie lub zagrożona seria) → SMS dla gałęzi „Pasuje”. Zdarzenia, push i inne układy są dostępne tylko w symulacji. Dotychczasowe reguły SMS zostają bez zmian.",
+    "publish": "Opublikuj workflow",
+    "pause": "Wstrzymaj workflow",
+    "confirmPublish": "Włączyć prawdziwą wysyłkę SMS w tej grupie według zapisanego harmonogramu? Najbliższe okno musi zacząć się po publikacji.",
+    "published": "Workflow opublikowany. Będzie sprawdzany od najbliższego przyszłego terminu.",
+    "paused": "Workflow wstrzymany. Nowe SMS-y z niego nie zostaną zlecone.",
+    "unsupportedLive": "Można opublikować tylko harmonogram → wspierany segment → SMS na ścieżce „Pasuje”, z opcjonalnym końcem na ścieżce „Nie pasuje”. Sprawdź też treść SMS.",
+    "liveInUse": "Ta grupa ma już aktywny workflow dla tego segmentu. Wstrzymaj go przed publikacją kolejnego.",
+    "publicationError": "Nie udało się zmienić publikacji.",
+    "discardEdits": "Odrzucić niezapisane zmiany?",
+    "savedLiveUnchanged": "Szkic zapisany. Dotychczasowa opublikowana wersja nadal działa.",
+    "sampleChores": "Ma dziś otwarty obowiązek",
+    "sampleAvailable": "Ma dziś dostępne zadanie"
   },
   "memberPhone": {
     "label": "Numer telefonu członka",

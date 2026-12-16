@@ -38,9 +38,10 @@ export default function CommunicationWorkflows({ teamId }) {
     const base = '/api/teams/' + teamId + '/communication-workflows';
     const [catalog, setCatalog] = useState(null);
     const [drafts, setDrafts] = useState([]);
+    const [publications, setPublications] = useState({});
     const [selected, setSelected] = useState(null);
     const [draft, setDraft] = useState(empty);
-    const [sample, setSample] = useState({ active: true, completedToday: 0, streakAtRisk: true });
+    const [sample, setSample] = useState({ active: true, completedToday: 0, streakAtRisk: true, openChores: false, availableTask: false });
     const [preview, setPreview] = useState(null);
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState(null);
@@ -53,12 +54,35 @@ export default function CommunicationWorkflows({ teamId }) {
         apiClient.get(base).then((response) => {
             if (!active) return;
             setDrafts(response.drafts);
+            setPublications(response.publications ?? {});
             setCatalog(response.catalog);
         }).catch(() => {
             if (active) setStatus('loadError');
         });
         return () => { active = false; };
     }, [base, loadCount, opened]);
+
+    const dirty = JSON.stringify(draft) !== JSON.stringify(selected ? asGraph(selected.definition) : empty());
+    const publication = selected ? publications[selected.id] : null;
+
+    const changePublication = async (action) => {
+        if (busy || !selected || (action === 'publish' && (dirty || !window.confirm(tr('confirmPublish'))))) return;
+        setBusy(true);
+        setStatus(null);
+        try {
+            const payload = action === 'publish' ? { revision: selected.revision } : { generation: publication.generation };
+            const next = await apiClient.post(base + '/' + selected.id + '/' + action, payload);
+            setPublications((existing) => ({ ...existing, [selected.id]: next }));
+            setStatus(action === 'publish' ? 'published' : 'paused');
+        } catch (e) {
+            const key = e.response?.data?.error;
+            setStatus(key === 'unsupported_live_workflow' ? 'unsupportedLive'
+                : key === 'live_segment_in_use' ? 'liveInUse'
+                : e.response?.status === 409 ? 'conflict' : 'publicationError');
+        } finally {
+            setBusy(false);
+        }
+    };
 
     const select = (value) => {
         setSelected(value);
@@ -85,7 +109,7 @@ export default function CommunicationWorkflows({ teamId }) {
             setDrafts((existing) => [saved, ...existing.filter(({ id }) => id !== saved.id)]);
             setSelected(saved);
             setDraft(asGraph(saved.definition));
-            setStatus('saved');
+            setStatus(publication?.active ? 'savedLiveUnchanged' : 'saved');
         } catch (e) {
             setStatus(e.response?.status === 409 ? 'conflict' : 'error');
         } finally {
@@ -109,7 +133,7 @@ export default function CommunicationWorkflows({ teamId }) {
 
     return (
         <details className="communication-workflows" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}>
-            <summary>{tr('title')} <span>{tr('draftMode')}</span></summary>
+            <summary>{tr('title')}</summary>
             <p>{tr('description')}</p>
             {status && <p role="status">{tr(status)}</p>}
             {status === 'loadError' && (
@@ -119,7 +143,9 @@ export default function CommunicationWorkflows({ teamId }) {
                 <>
                     <label className="communication-workflows-list">
                         {tr('workflow')}
-                        <select value={selected?.id ?? ''} disabled={busy} onChange={(e) => select(drafts.find(({ id }) => id === e.target.value) ?? null)}>
+                        <select value={selected?.id ?? ''} disabled={busy} onChange={(e) => {
+                            if (!dirty || window.confirm(tr('discardEdits'))) select(drafts.find(({ id }) => id === e.target.value) ?? null);
+                        }}>
                             <option value="">{tr('newDraft')}</option>
                             {drafts.map((item) => <option key={item.id} value={item.id}>{item.definition.name}</option>)}
                         </select>
@@ -136,6 +162,17 @@ export default function CommunicationWorkflows({ teamId }) {
                             <div className="communication-workflows-actions">
                                 <button type="submit">{tr('save')}</button>
                             </div>
+                            <section className="workflow-publication" aria-label={tr('publication')}>
+                                <strong>{publication?.active
+                                    ? t('communicationWorkflows.liveRevision', { revision: publication.revision })
+                                    : tr(publication ? 'pausedRevision' : 'notPublished')}</strong>
+                                <p>{tr('liveHint')}</p>
+                                <div className="communication-workflows-actions">
+                                    <button type="button" disabled={!selected || dirty || (publication?.active && selected.revision === publication.revision)}
+                                        onClick={() => changePublication('publish')}>{tr('publish')}</button>
+                                    {publication?.active && <button type="button" onClick={() => changePublication('pause')}>{tr('pause')}</button>}
+                                </div>
+                            </section>
                             <fieldset className="communication-workflows-sample">
                                 <legend>{tr('sample')}</legend>
                                 <label><input type="checkbox" checked={sample.active}
@@ -147,6 +184,12 @@ export default function CommunicationWorkflows({ teamId }) {
                                 <label><input type="checkbox" checked={sample.streakAtRisk}
                                     onChange={(e) => { setSample({ ...sample, streakAtRisk: e.target.checked }); setPreview(null); }} />
                                     {tr('sampleRisk')}</label>
+                                <label><input type="checkbox" checked={sample.openChores}
+                                    onChange={(e) => { setSample({ ...sample, openChores: e.target.checked }); setPreview(null); }} />
+                                    {tr('sampleChores')}</label>
+                                <label><input type="checkbox" checked={sample.availableTask}
+                                    onChange={(e) => { setSample({ ...sample, availableTask: e.target.checked }); setPreview(null); }} />
+                                    {tr('sampleAvailable')}</label>
                                 <button type="button" onClick={simulate}>{tr('preview')}</button>
                             </fieldset>
                             {status === 'conflict' && <button type="button" onClick={() => { select(null); setLoadCount((n) => n + 1); }}>{tr('discardAndReload')}</button>}

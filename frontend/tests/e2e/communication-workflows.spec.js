@@ -90,6 +90,47 @@ test('administrator drags blocks, connects handles and reloads a simulated graph
     await expect(canvas.locator('.react-flow__edge[data-id="filter:no"]')).toBeVisible();
     expect(sends).toEqual([]);
 
+    await push.click();
+    await page.getByRole('button', { name: 'Remove block', exact: true }).click();
+    await node('filter').click();
+    await page.getByRole('combobox', { name: 'Connect to', exact: true }).selectOption('stop');
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.route('**/api/teams/team-1/communication-workflows/preview-1', async (route) => {
+        const { definition, revision } = route.request().postDataJSON();
+        expect(revision).toBe(1);
+        await route.fulfill({ json: { id: 'preview-1', revision: 2, definition } });
+    });
+    await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+    await expect(page.getByText('Draft saved. Workflow is not active.')).toBeVisible();
+
+    let publication;
+    await page.route('**/api/teams/team-1/communication-workflows/preview-1/publish', async (route) => {
+        expect(route.request().postDataJSON()).toEqual({ revision: 2 });
+        publication = { draftId: 'preview-1', generation: 'generation-1', revision: 2, active: true };
+        await route.fulfill({ json: publication });
+    });
+    await page.route('**/api/teams/team-1/communication-workflows/preview-1/pause', async (route) => {
+        expect(route.request().postDataJSON()).toEqual({ generation: 'generation-1' });
+        await route.fulfill({ json: { ...publication, active: false } });
+    });
+    const publish = page.getByRole('button', { name: 'Publish workflow', exact: true });
+    const pause = page.getByRole('button', { name: 'Pause workflow', exact: true });
+    await page.getByLabel('Draft name').fill('Unsaved edit');
+    await expect(publish).toBeDisabled();
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await page.locator('.communication-workflows-list select').selectOption('');
+    await expect(page.getByLabel('Draft name')).toHaveValue('Unsaved edit');
+    await page.getByLabel('Draft name').fill('Evening streak');
+    page.once('dialog', (dialog) => dialog.dismiss());
+    await publish.click();
+    expect(publication).toBeUndefined();
+    page.once('dialog', (dialog) => dialog.accept());
+    await publish.click();
+    await expect(page.getByText('Active revision 2')).toBeVisible();
+    await pause.click();
+    await expect(page.getByText('Paused', { exact: true })).toBeVisible();
+    expect(sends).toEqual([]);
+
     if (process.env.WORKFLOW_SCREENSHOT) {
         await page.evaluate(() => localStorage.setItem('i18nextLng', 'pl'));
         await page.reload();

@@ -1051,7 +1051,6 @@
   },
   "communicationWorkflows": {
     "title": "Communication workflows",
-    "draftMode": "Drafts only",
     "description": "Build a workflow on the canvas. Drafts and simulations do not send messages.",
     "workflow": "Workflow",
     "newDraft": "New draft",
@@ -1088,7 +1087,9 @@
     "segments": {
       "active_members": "Active members",
       "no_task_completed_today": "No task completed today",
-      "streak_at_risk": "Streak at risk"
+      "streak_at_risk": "Streak at risk",
+      "open_chores": "Open chores today",
+      "available_task": "Available task, nothing completed today"
     },
     "warsaw": "Warsaw",
     "loadingCanvas": "Loading canvas…",
@@ -1118,7 +1119,24 @@
       "next": "Next",
       "yes": "Matches",
       "no": "Does not match"
-    }
+    },
+    "publication": "Workflow publication",
+    "liveRevision": "Active revision {{revision}}",
+    "pausedRevision": "Paused",
+    "notPublished": "Not published",
+    "liveHint": "Save the draft, then publish. Supported: schedule → segment (open chores, available task or streak at risk) → SMS on the matching branch. Events, push and other layouts are simulation-only. Existing SMS rules are unchanged.",
+    "publish": "Publish workflow",
+    "pause": "Pause workflow",
+    "confirmPublish": "Enable real SMS for this group using the saved schedule? Only future time slots will run.",
+    "published": "Workflow published. The next future time slot will be checked.",
+    "paused": "Workflow paused. It will not queue any new SMS.",
+    "unsupportedLive": "Only schedule → supported segment → SMS on the matching branch can be published, with an optional End on the non-matching branch. Check the SMS text too.",
+    "liveInUse": "There is already an active workflow for this segment. Pause it before publishing another.",
+    "publicationError": "Could not update publication.",
+    "discardEdits": "Discard unsaved changes?",
+    "savedLiveUnchanged": "Draft saved. The previously published revision stays active.",
+    "sampleChores": "Has an open chore today",
+    "sampleAvailable": "Has an available task today"
   },
   "memberPhone": {
     "label": "Member phone number",

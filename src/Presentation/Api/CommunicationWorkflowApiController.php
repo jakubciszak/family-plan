@@ -6,7 +6,10 @@ namespace App\Presentation\Api;
 
 use App\Notifications\Communication\Domain\Workflow\WorkflowDraft;
 use App\Notifications\Communication\Infrastructure\Persistence\WorkflowDraftStore;
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowPublicationStore;
+use App\Shared\Domain\Clock\ClockInterface;
 use App\Shared\Domain\ValueObject\Uuid;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface;
 use App\UserManagement\Domain\Entity\User;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -23,6 +26,8 @@ final class CommunicationWorkflowApiController extends AbstractController
     public function __construct(
         private readonly TeamMembershipRepositoryInterface $memberships,
         private readonly WorkflowDraftStore $drafts,
+        private readonly WorkflowPublicationStore $publications,
+        private readonly ClockInterface $clock,
     ) {
     }
 
@@ -30,7 +35,7 @@ final class CommunicationWorkflowApiController extends AbstractController
     public function list(string $teamId, #[CurrentUser] User $actor): JsonResponse
     {
         $team = $this->verifiedTeam($teamId, $actor);
-        return $this->privateJson(['drafts' => $this->drafts->all($team), 'catalog' => [
+        return $this->privateJson(['drafts' => $this->drafts->all($team), 'publications' => $this->publications->all($team), 'catalog' => [
             'events' => WorkflowDraft::EVENTS, 'segments' => WorkflowDraft::SEGMENTS,
         ]]);
     }
@@ -81,6 +86,44 @@ final class CommunicationWorkflowApiController extends AbstractController
 
         $saved = $this->drafts->update($team, $id, $revision, $draft);
         return $saved === null ? $this->privateJson(['error' => 'draft_not_current'], 409) : $this->privateJson($saved);
+    }
+
+    #[Route('/{draftId}/publish', name: 'publish', methods: ['POST'])]
+    public function publish(string $teamId, string $draftId, #[CurrentUser] User $actor, Request $request): JsonResponse
+    {
+        $team = $this->verifiedTeam($teamId, $actor);
+        $id = $this->uuid($draftId);
+        try {
+            $revision = $this->input($request)['revision'] ?? null;
+            if (!is_int($revision) || $revision < 1) {
+                throw new \InvalidArgumentException();
+            }
+            $published = $this->publications->publish($team, $id, $actor->id(), $revision, $this->clock->now());
+        } catch (UniqueConstraintViolationException) {
+            return $this->privateJson(['error' => 'live_segment_in_use'], 409);
+        } catch (\InvalidArgumentException) {
+            return $this->privateJson(['error' => 'unsupported_live_workflow'], 422);
+        }
+
+        return $published === null ? $this->privateJson(['error' => 'draft_not_current'], 409) : $this->privateJson($published);
+    }
+
+    #[Route('/{draftId}/pause', name: 'pause', methods: ['POST'])]
+    public function pause(string $teamId, string $draftId, #[CurrentUser] User $actor, Request $request): JsonResponse
+    {
+        $team = $this->verifiedTeam($teamId, $actor);
+        $id = $this->uuid($draftId);
+        try {
+            $generation = $this->input($request)['generation'] ?? null;
+            if (!is_string($generation)) {
+                throw new \InvalidArgumentException();
+            }
+            $paused = $this->publications->pause($team, $id, Uuid::fromString($generation), $this->clock->now());
+        } catch (\InvalidArgumentException) {
+            return $this->privateJson(['error' => 'invalid_publication'], 422);
+        }
+
+        return $paused === null ? $this->privateJson(['error' => 'draft_not_current'], 409) : $this->privateJson($paused);
     }
 
     private function verifiedTeam(string $id, User $actor): Uuid
