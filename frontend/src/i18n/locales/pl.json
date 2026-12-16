@@ -1057,6 +1057,48 @@
       "not_found": "Ta osoba nie należy już do zespołu."
     }
   },
+  "communicationWorkflows": {
+    "title": "Komunikacja: workflow",
+    "draftMode": "Tylko szkice",
+    "description": "Ułóż wyzwalacz, segment i akcję. Symulacja korzysta z przykładowego odbiorcy i niczego nie wysyła.",
+    "workflow": "Workflow",
+    "newDraft": "Nowy szkic",
+    "name": "Nazwa szkicu",
+    "trigger": "Start",
+    "startType": "Typ startu",
+    "schedule": "Harmonogram",
+    "event": "Zdarzenie",
+    "at": "Godzina (czas polski)",
+    "condition": "Warunek",
+    "segment": "Segment odbiorców",
+    "nonMatch": "Nie pasuje → zakończ bez wiadomości",
+    "action": "Akcja, gdy pasuje",
+    "channel": "Kanał",
+    "message": "Treść wiadomości",
+    "save": "Zapisz szkic",
+    "sample": "Przykładowy odbiorca",
+    "sampleActive": "Aktywny członek",
+    "sampleCompleted": "Ma dziś wykonane zadanie",
+    "sampleRisk": "Ma zagrożoną serię",
+    "preview": "Symuluj bez wysyłki",
+    "wouldSend": "Treść, która mogłaby zostać wysłana",
+    "wouldSkip": "Brak akcji: odbiorca nie pasuje do segmentu",
+    "saved": "Szkic zapisany. Workflow nie jest aktywny.",
+    "error": "Sprawdź nazwę, warunki i treść wiadomości.",
+    "conflict": "Szkic zmienił się od ostatniego odczytu. Nie nadpisałem go.",
+    "loadError": "Nie udało się pobrać szkiców.",
+    "retry": "Spróbuj ponownie",
+    "discardAndReload": "Odrzuć lokalne zmiany i odśwież",
+    "events": {
+      "task_execution_completed": "Wykonano zadanie",
+      "points_awarded": "Przyznano punkty"
+    },
+    "segments": {
+      "active_members": "Aktywni członkowie",
+      "no_task_completed_today": "Bez wykonanego zadania dzisiaj",
+      "streak_at_risk": "Seria zagrożona"
+    }
+  },
   "memberPhone": {
     "label": "Numer telefonu członka",
     "save": "Zapisz numer",

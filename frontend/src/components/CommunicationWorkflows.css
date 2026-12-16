@@ -1,0 +1,16 @@
+.communication-workflows { padding: 1rem; margin-block: 1rem; border: 1px solid var(--md-sys-color-outline-variant, #aaa); border-radius: 12px; }
+.communication-workflows summary { cursor: pointer; font-weight: 650; }
+.communication-workflows summary span { font-weight: normal; font-size: .85em; margin-inline-start: .5rem; }
+.communication-workflows fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.communication-workflows label { display: grid; gap: .3rem; padding-block: .25rem; }
+.communication-workflows input:not([type=checkbox]), .communication-workflows textarea, .communication-workflows select { box-sizing: border-box; max-width: 100%; padding: .45rem; color: inherit; background: var(--md-sys-color-surface, white); border: 1px solid var(--md-sys-color-outline, gray); border-radius: 6px; }
+.communication-workflows-flow { display: grid; gap: .85rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin-block: 1rem; padding-left: 1.5rem; }
+.communication-workflows-flow > li { padding: .75rem; border: 1px solid var(--md-sys-color-outline-variant, #aaa); border-radius: 8px; }
+.communication-workflows-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.communication-workflows-actions label { display: inline-flex; gap: .35rem; }
+.communication-workflows-preview { margin-top: 1rem; padding: .75rem; border-left: 3px solid var(--md-sys-color-primary, #435e98); }
+.communication-workflows-list { margin-bottom: .75rem; }
+.communication-workflows .communication-workflows-sample { display: grid; gap: .25rem; margin-block: 1rem; padding: .5rem; border: 1px solid var(--md-sys-color-outline-variant, #aaa); border-radius: 8px; }
+.communication-workflows-sample legend { padding-inline: .35rem; }
+.communication-workflows-sample label { display: inline-flex; gap: .35rem; }
+.communication-workflows-sample button { justify-self: start; }

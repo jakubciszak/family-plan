@@ -1049,6 +1049,48 @@
       "not_found": "This person no longer belongs to the team."
     }
   },
+  "communicationWorkflows": {
+    "title": "Communication workflows",
+    "draftMode": "Drafts only",
+    "description": "Choose a trigger, segment and action. The preview uses a sample recipient and never sends.",
+    "workflow": "Workflow",
+    "newDraft": "New draft",
+    "name": "Draft name",
+    "trigger": "Start",
+    "startType": "Trigger type",
+    "schedule": "Schedule",
+    "event": "Event",
+    "at": "Time (Europe/Warsaw)",
+    "condition": "Condition",
+    "segment": "Recipient segment",
+    "nonMatch": "No match → end without a message",
+    "action": "Action if matched",
+    "channel": "Channel",
+    "message": "Message text",
+    "save": "Save draft",
+    "sample": "Sample recipient",
+    "sampleActive": "Active member",
+    "sampleCompleted": "Completed a task today",
+    "sampleRisk": "Streak at risk",
+    "preview": "Simulate without sending",
+    "wouldSend": "Message preview if sent",
+    "wouldSkip": "No action: recipient does not match the segment",
+    "saved": "Draft saved. Workflow is not active.",
+    "error": "Check the name, conditions and message text.",
+    "conflict": "The draft changed since you opened it. It was not overwritten.",
+    "loadError": "Could not load workflow drafts.",
+    "retry": "Try again",
+    "discardAndReload": "Discard local changes and reload",
+    "events": {
+      "task_execution_completed": "Task completed",
+      "points_awarded": "Points awarded"
+    },
+    "segments": {
+      "active_members": "Active members",
+      "no_task_completed_today": "No task completed today",
+      "streak_at_risk": "Streak at risk"
+    }
+  },
   "memberPhone": {
     "label": "Member phone number",
     "save": "Save phone number",
