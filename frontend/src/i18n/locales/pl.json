@@ -1060,7 +1060,7 @@
   "communicationWorkflows": {
     "title": "Komunikacja: workflow",
     "draftMode": "Tylko szkice",
-    "description": "Ułóż wyzwalacz, segment i akcję. Symulacja korzysta z przykładowego odbiorcy i niczego nie wysyła.",
+    "description": "Zbuduj workflow na płótnie. Szkic i symulacja nie wysyłają wiadomości.",
     "workflow": "Workflow",
     "newDraft": "Nowy szkic",
     "name": "Nazwa szkicu",
@@ -1097,6 +1097,35 @@
       "active_members": "Aktywni członkowie",
       "no_task_completed_today": "Bez wykonanego zadania dzisiaj",
       "streak_at_risk": "Seria zagrożona"
+    },
+    "warsaw": "Warszawa",
+    "loadingCanvas": "Wczytywanie płótna…",
+    "palette": "Bloki",
+    "paletteHint": "Przeciągnij blok na płótno lub kliknij, aby go dodać.",
+    "canvas": "Płótno workflow",
+    "inspector": "Ustawienia bloku",
+    "canvasHint": "Połącz kropki na blokach. Kliknij blok lub strzałkę, żeby edytować albo usunąć.",
+    "emptyMessage": "Wpisz treść wiadomości",
+    "nonMatchEnd": "Zakończ ścieżkę",
+    "noAction": "W tej ścieżce nie ma wysyłki.",
+    "output": "Wyjście",
+    "noFreeOutput": "Brak wolnych wyjść",
+    "connectTo": "Połącz z",
+    "connect": "Połącz",
+    "removeBlock": "Usuń blok",
+    "removeLink": "Usuń połączenie",
+    "blocks": {
+      "schedule": "Harmonogram",
+      "event": "Zdarzenie",
+      "segment": "Segment",
+      "sms": "Wyślij SMS",
+      "push": "Wyślij push",
+      "end": "Koniec"
+    },
+    "ports": {
+      "next": "Dalej",
+      "yes": "Pasuje",
+      "no": "Nie pasuje"
     }
   },
   "memberPhone": {

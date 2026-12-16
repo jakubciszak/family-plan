@@ -105,7 +105,7 @@ final class CommunicationWorkflowApiController extends AbstractController
     private function input(Request $request): array
     {
         $raw = $request->getContent();
-        if ($request->getContentTypeFormat() !== 'json' || strlen($raw) > 4000) {
+        if ($request->getContentTypeFormat() !== 'json' || strlen($raw) > 32000) {
             throw new \InvalidArgumentException();
         }
         $decoded = json_decode($raw, true);

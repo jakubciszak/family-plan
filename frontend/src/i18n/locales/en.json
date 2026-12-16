@@ -1052,7 +1052,7 @@
   "communicationWorkflows": {
     "title": "Communication workflows",
     "draftMode": "Drafts only",
-    "description": "Choose a trigger, segment and action. The preview uses a sample recipient and never sends.",
+    "description": "Build a workflow on the canvas. Drafts and simulations do not send messages.",
     "workflow": "Workflow",
     "newDraft": "New draft",
     "name": "Draft name",
@@ -1089,6 +1089,35 @@
       "active_members": "Active members",
       "no_task_completed_today": "No task completed today",
       "streak_at_risk": "Streak at risk"
+    },
+    "warsaw": "Warsaw",
+    "loadingCanvas": "Loading canvas…",
+    "palette": "Blocks",
+    "paletteHint": "Drag a block onto the canvas or click to add it.",
+    "canvas": "Workflow canvas",
+    "inspector": "Block settings",
+    "canvasHint": "Connect the dots on blocks. Select a block or arrow to edit or delete it.",
+    "emptyMessage": "Enter message text",
+    "nonMatchEnd": "End this path",
+    "noAction": "No messages on this path.",
+    "output": "Output",
+    "noFreeOutput": "No available outputs",
+    "connectTo": "Connect to",
+    "connect": "Connect",
+    "removeBlock": "Remove block",
+    "removeLink": "Remove connection",
+    "blocks": {
+      "schedule": "Schedule",
+      "event": "Event",
+      "segment": "Segment",
+      "sms": "Send SMS",
+      "push": "Send push",
+      "end": "End"
+    },
+    "ports": {
+      "next": "Next",
+      "yes": "Matches",
+      "no": "Does not match"
     }
   },
   "memberPhone": {

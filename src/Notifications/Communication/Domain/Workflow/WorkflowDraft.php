@@ -16,6 +16,9 @@ final class WorkflowDraft
     public static function parse(array $input): array
     {
         $name = self::shortText($input['name'] ?? null, 80);
+        if (array_key_exists('graph', $input)) {
+            return ['name' => $name, 'graph' => WorkflowGraph::parse($input['graph'])];
+        }
         $trigger = $input['trigger'] ?? null;
         $segment = $input['segment'] ?? null;
         $action = $input['action'] ?? null;
@@ -48,11 +51,10 @@ final class WorkflowDraft
         if (!is_bool($active) || !is_int($completed) || $completed < 0 || !is_bool($risk)) {
             throw new \InvalidArgumentException('Invalid sample facts.');
         }
-        $matches = $active && match ($draft['segment']) {
-            'active_members' => true,
-            'no_task_completed_today' => $completed === 0,
-            'streak_at_risk' => $risk,
-        };
+        if (isset($draft['graph'])) {
+            return WorkflowGraph::preview($draft['graph'], $active, $completed, $risk);
+        }
+        $matches = self::matches($draft['segment'], $active, $completed, $risk);
 
         return [
             'steps' => [
@@ -62,6 +64,16 @@ final class WorkflowDraft
             ],
             'message' => $matches ? $draft['action'] : null,
         ];
+    }
+
+    public static function matches(string $segment, bool $active, int $completed, bool $risk): bool
+    {
+        return $active && match ($segment) {
+            'active_members' => true,
+            'no_task_completed_today' => $completed === 0,
+            'streak_at_risk' => $risk,
+        };
+
     }
 
     private static function shortText(mixed $value, int $maxLength): string

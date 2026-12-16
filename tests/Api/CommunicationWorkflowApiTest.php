@@ -57,4 +57,48 @@ final class CommunicationWorkflowApiTest extends ApiTestCase
         self::assertSame(409, $this->putJson($path . '/' . $saved['id'], $body)->getStatusCode());
         self::assertSame('Changed', $this->getJson($path)['drafts'][0]['definition']['name']);
     }
+    public function testGraphPersistsCoordinatesAndTraversesOnlyConnectedBranch(): void
+    {
+        $this->authenticate(Role::USER);
+        $team = $this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Canvas group']), 201)['id'];
+        $path = '/api/teams/' . $team . '/communication-workflows';
+        $node = static fn (string $id, string $kind, string $value, int $x): array => [
+            'id' => $id, 'kind' => $kind, 'value' => $value, 'position' => ['x' => $x, 'y' => 80],
+        ];
+        $edge = static fn (string $from, string $port, string $to): array => compact('from', 'port', 'to');
+        $definition = ['name' => 'Branching workflow', 'graph' => [
+            'nodes' => [
+                $node('start', 'event', 'points.awarded', 20),
+                $node('filter', 'segment', 'streak_at_risk', 245),
+                $node('sms', 'sms', 'Finish a task today.', 450),
+                $node('push', 'push', 'Keep it up!', 463),
+                $node('end', 'end', '', 680),
+            ],
+            'edges' => [
+                $edge('start', 'next', 'filter'), $edge('filter', 'yes', 'sms'),
+                $edge('filter', 'no', 'push'), $edge('push', 'next', 'end'),
+            ],
+        ]];
+        $saved = $this->assertJsonResponse($this->postJson($path, ['definition' => $definition]), 201);
+        self::assertEquals($definition, $saved['definition']);
+        self::assertSame(463, $this->getJson($path)['drafts'][0]['definition']['graph']['nodes'][3]['position']['x']);
+        $sample = ['active' => true, 'streakAtRisk' => true, 'completedToday' => 0];
+        $matched = $this->assertJsonResponse($this->postJson($path . '/preview', compact('definition', 'sample')));
+        self::assertSame([['channel' => 'sms', 'message' => 'Finish a task today.']], $matched['messages']);
+        self::assertSame(['start', 'filter', 'sms'], array_column($matched['steps'], 'node'));
+        $sample['streakAtRisk'] = false;
+        $notMatched = $this->assertJsonResponse($this->postJson($path . '/preview', compact('definition', 'sample')));
+        self::assertSame([['channel' => 'push', 'message' => 'Keep it up!']], $notMatched['messages']);
+        self::assertSame(['start', 'filter', 'push', 'end'], array_column($notMatched['steps'], 'node'));
+
+        $invalid = $definition;
+        $invalid['graph']['edges'][] = $edge('sms', 'next', 'filter');
+        self::assertSame(422, $this->postJson($path, ['definition' => $invalid])->getStatusCode(), 'No cycles');
+        $invalid = $definition;
+        $invalid['graph']['edges'][] = $edge('filter', 'yes', 'push');
+        self::assertSame(422, $this->postJson($path, ['definition' => $invalid])->getStatusCode(), 'One edge per output');
+        $invalid = $definition;
+        $invalid['graph']['edges'][] = $edge('sms', 'next', 'missing');
+        self::assertSame(422, $this->postJson($path, ['definition' => $invalid])->getStatusCode(), 'No dangling edges');
+    }
 }

@@ -1,6 +1,6 @@
 # Workflow komunikacji w Family Plan
 
-Pierwszy wycinek w widoku WWW administratora grupy: schemat **Start → Segment → Akcja**, wersjonowane szkice w grupie i symulacja na fikcyjnych danych. Niespełnienie warunku kończy symulację bez akcji. Przykład: codziennie o 17:00 (Warszawa) → aktywni członkowie bez dzisiejszego zadania → pokaż, jaki SMS zostałby wysłany. Szkic i symulacja niczego nie wysyłają. Istniejące SMS-y, ustawienia kanałów i harmonogram działają dotychczasową ścieżką. Inspiracja: [Event Filter w Synerise](https://hub.synerise.com/docs/automation/conditions/client-event-filter-node/) oraz [segment jako punkt startowy](https://hub.synerise.com/use-cases/discount-for-app/).
+W widoku WWW administratora grupy można przeciągać bloki z palety na płótno, łączyć porty strzałkami, ustawiać bloki i zapisać ich układ wraz z połączeniami. Jeden start (harmonogram lub zdarzenie), segmenty z wyjściami „Pasuje” / „Nie pasuje”, akcje SMS/push i zakończenie tworzą graf bez pętli. Szkic może być niekompletny; niepodłączona gałąź kończy przebieg. Symulacja podświetla przebytą ścieżkę i pokazuje treść wiadomości na fikcyjnych danych, bez wysyłki. Starszy szkic liniowy otwiera się jako graf. Dotychczasowa wysyłka SMS i jej harmonogram pozostają bez zmian. Inspiracja: [Event Filter w Synerise](https://hub.synerise.com/docs/automation/conditions/client-event-filter-node/) oraz [segment jako punkt startowy](https://hub.synerise.com/use-cases/discount-for-app/).
 
 ## Docelowy model
 

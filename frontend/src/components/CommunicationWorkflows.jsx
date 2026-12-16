@@ -1,9 +1,31 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import apiClient from '../services/apiClient';
 import './CommunicationWorkflows.css';
 
-const empty = () => ({
+const WorkflowCanvas = lazy(() => import('./WorkflowCanvas'));
+
+function asGraph(draft) {
+    if (draft.graph) return draft;
+    return {
+        name: draft.name,
+        graph: {
+            nodes: [
+                { id: 'start', kind: draft.trigger.type, value: draft.trigger.at ?? draft.trigger.event, position: { x: 25, y: 120 } },
+                { id: 'filter', kind: 'segment', value: draft.segment, position: { x: 265, y: 120 } },
+                { id: 'message', kind: draft.action.channel, value: draft.action.message, position: { x: 510, y: 32 } },
+                { id: 'stop', kind: 'end', value: '', position: { x: 510, y: 215 } },
+            ],
+            edges: [
+                { from: 'start', port: 'next', to: 'filter' },
+                { from: 'filter', port: 'yes', to: 'message' },
+                { from: 'filter', port: 'no', to: 'stop' },
+            ],
+        },
+    };
+}
+
+const empty = () => asGraph({
     name: '',
     trigger: { type: 'schedule', at: '17:00' },
     segment: 'streak_at_risk',
@@ -40,7 +62,7 @@ export default function CommunicationWorkflows({ teamId }) {
 
     const select = (value) => {
         setSelected(value);
-        setDraft(value ? value.definition : empty());
+        setDraft(value ? asGraph(value.definition) : empty());
         setPreview(null);
         setStatus(null);
     };
@@ -62,7 +84,7 @@ export default function CommunicationWorkflows({ teamId }) {
                 : await apiClient.post(base, { definition: draft });
             setDrafts((existing) => [saved, ...existing.filter(({ id }) => id !== saved.id)]);
             setSelected(saved);
-            setDraft(saved.definition);
+            setDraft(asGraph(saved.definition));
             setStatus('saved');
         } catch (e) {
             setStatus(e.response?.status === 409 ? 'conflict' : 'error');
@@ -107,52 +129,10 @@ export default function CommunicationWorkflows({ teamId }) {
                             <label>{tr('name')}
                                 <input required maxLength={80} value={draft.name} onChange={(e) => edit({ ...draft, name: e.target.value })} />
                             </label>
-                            <ol className="communication-workflows-flow">
-                                <li>
-                                    <strong>{tr('trigger')}</strong>
-                                    <label>{tr('startType')}
-                                        <select value={draft.trigger.type} onChange={(e) => edit({ ...draft, trigger: e.target.value === 'schedule'
-                                            ? { type: 'schedule', at: '17:00' } : { type: 'event', event: catalog.events[0] } })}>
-                                            <option value="schedule">{tr('schedule')}</option>
-                                            <option value="event">{tr('event')}</option>
-                                        </select>
-                                    </label>
-                                    {draft.trigger.type === 'schedule' ? (
-                                        <label>{tr('at')}
-                                            <input required type="time" min="08:00" max="21:59" value={draft.trigger.at}
-                                                onChange={(e) => edit({ ...draft, trigger: { ...draft.trigger, at: e.target.value } })} />
-                                        </label>
-                                    ) : (
-                                        <label>{tr('event')}
-                                            <select value={draft.trigger.event} onChange={(e) => edit({ ...draft, trigger: { ...draft.trigger, event: e.target.value } })}>
-                                                {catalog.events.map((event) => <option key={event} value={event}>{tr('events.' + event.replaceAll('.', '_'))}</option>)}
-                                            </select>
-                                        </label>
-                                    )}
-                                </li>
-                                <li>
-                                    <strong>{tr('condition')}</strong>
-                                    <label>{tr('segment')}
-                                        <select value={draft.segment} onChange={(e) => edit({ ...draft, segment: e.target.value })}>
-                                            {catalog.segments.map((segment) => <option key={segment} value={segment}>{tr('segments.' + segment)}</option>)}
-                                        </select>
-                                    </label>
-                                    <small>{tr('nonMatch')}</small>
-                                </li>
-                                <li>
-                                    <strong>{tr('action')}</strong>
-                                    <label>{tr('channel')}
-                                        <select value={draft.action.channel} onChange={(e) => edit({ ...draft, action: { ...draft.action, channel: e.target.value } })}>
-                                            <option value="sms">SMS</option>
-                                            <option value="push">Push</option>
-                                        </select>
-                                    </label>
-                                    <label>{tr('message')}
-                                        <textarea required maxLength={160} value={draft.action.message}
-                                            onChange={(e) => edit({ ...draft, action: { ...draft.action, message: e.target.value } })} />
-                                    </label>
-                                </li>
-                            </ol>
+                            <Suspense fallback={<p role="status">{tr('loadingCanvas')}</p>}>
+                                <WorkflowCanvas key={selected?.id ?? 'new'} graph={draft.graph} catalog={catalog} tr={tr}
+                                disabled={busy} preview={preview} onChange={(graph) => edit({ ...draft, graph })} />
+                            </Suspense>
                             <div className="communication-workflows-actions">
                                 <button type="submit">{tr('save')}</button>
                             </div>
@@ -173,8 +153,8 @@ export default function CommunicationWorkflows({ teamId }) {
                         </fieldset>
                     </form>
                     {preview && <section className="communication-workflows-preview" aria-live="polite">
-                        <strong>{tr(preview.message ? 'wouldSend' : 'wouldSkip')}</strong>
-                        {preview.message && <p>{preview.message.channel.toUpperCase()}: {preview.message.message}</p>}
+                        <strong>{tr(preview.messages.length ? 'wouldSend' : 'noAction')}</strong>
+                        {preview.messages.map(({ channel, message }, i) => <p key={i}>{channel.toUpperCase()}: {message}</p>)}
                     </section>}
                 </>
             )}
