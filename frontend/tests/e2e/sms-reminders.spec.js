@@ -45,3 +45,36 @@ test('team admin saves a timed rule and manually sends to a member', async ({ pa
     await expect(page.getByText('SMS accepted by the provider for sending.')).toBeVisible();
     expect(sends).toEqual([{ message: 'See you soon.' }]);
 });
+
+test('guardian can enable required SMS for the linked child but not another member', async ({ page }) => {
+    await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }));
+    await setupAuthenticatedSession(page, 'user');
+    await page.route('**/api/teams', (route) => route.fulfill({ json: mockApiResponses.userTeams }));
+    await page.route('**/api/teams/invitations', (route) => route.fulfill({ json: { invitations: [] } }));
+    await page.route('**/api/teams/team-1/members', (route) => route.fulfill({ json: {
+        members: [
+            { id: 'm-1', userId: 'child', userName: 'Alex', userEmail: 'alex@example.com', role: 'member', guardianSmsRequired: false },
+            { id: 'm-2', userId: 'adult', userName: 'Pat', userEmail: 'pat@example.com', role: 'member' },
+        ],
+        invitations: [],
+    } }));
+    let writes = 0;
+    await page.route('**/api/teams/team-1/members/child/guardian-sms', (route) => {
+        expect(route.request().method()).toBe('PUT');
+        expect(route.request().postDataJSON()).toEqual({ required: true });
+        writes++;
+        return route.fulfill({ json: { required: true } });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Teams', exact: true }).click();
+    await page.getByRole('button', { name: /Family Team/ }).click();
+    await page.locator('.member-card').filter({ hasText: 'Pat' }).getByRole('button', { name: 'SMS', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: 'Require SMS in this team' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.locator('.member-card').filter({ hasText: 'Alex' }).getByRole('button', { name: 'SMS', exact: true }).click();
+    const control = page.getByRole('checkbox', { name: 'Require SMS in this team' });
+    await expect(control).not.toBeChecked();
+    await control.click();
+    await expect(control).toBeChecked();
+    expect(writes).toBe(1);
+});

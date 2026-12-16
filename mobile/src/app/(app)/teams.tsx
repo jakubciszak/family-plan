@@ -16,6 +16,7 @@ import {
   Portal,
   SegmentedButtons,
   Snackbar,
+  Switch,
   Text,
   TextInput,
   useTheme,
@@ -25,6 +26,7 @@ import { ApiError } from '@/api/client';
 import {
   acceptInvitation,
   sendSms,
+  setGuardianSms,
   createTeam,
   inviteToTeam,
   readTeamMembers,
@@ -63,6 +65,24 @@ export default function TeamsScreen() {
   const [smsText, setSmsText] = useState('');
   const [smsError, setSmsError] = useState<string | null>(null);
   const [smsBusy, setSmsBusy] = useState(false);
+
+  const toggleGuardianSms = async (required: boolean) => {
+    if (smsBusy || !smsTarget || typeof smsTarget.member.guardianSmsRequired !== 'boolean') return;
+    const { team, member } = smsTarget;
+    setSmsBusy(true);
+    setSmsError(null);
+    try {
+      const result = await setGuardianSms(team.id, member.userId, required);
+      const patch = (item: Member) => item.userId === member.userId ? { ...item, guardianSmsRequired: result.required } : item;
+      setCrew((current) => ({ ...current, [team.id]: (current[team.id] ?? []).map(patch) }));
+      setSmsTarget((target) => target ? { ...target, member: patch(target.member) } : target);
+    } catch (error) {
+      const code = (error instanceof ApiError ? (error.body as { error?: string } | null)?.error : null);
+      setSmsError(t(code === 'missing_phone' ? 'manualSms.errors.missing_phone' : 'guardianSms.error'));
+    } finally {
+      setSmsBusy(false);
+    }
+  };
 
   const submitSms = async () => {
     if (smsBusy || !smsTarget || !smsText.trim()) return;
@@ -385,6 +405,14 @@ export default function TeamsScreen() {
         <Dialog visible={Boolean(smsTarget)} onDismiss={() => !smsBusy && setSmsTarget(null)}>
           <Dialog.Title>{t('manualSms.title', { name: smsTarget?.member.userName })}</Dialog.Title>
           <Dialog.Content style={styles.dialog}>
+            {typeof smsTarget?.member.guardianSmsRequired === 'boolean' ? (
+              <View>
+                <Text>{t('guardianSms.required')}</Text>
+                <Switch accessibilityLabel={t('guardianSms.required')} value={smsTarget.member.guardianSmsRequired}
+                  disabled={smsBusy} onValueChange={(value) => void toggleGuardianSms(value)} />
+                <Text>{t('guardianSms.hint')}</Text>
+              </View>
+            ) : null}
             <TextInput mode="outlined" label={t('manualSms.message')} multiline maxLength={160}
               value={smsText} onChangeText={setSmsText} disabled={smsBusy} />
             {smsError ? <Text accessibilityLiveRegion="polite">{smsError}</Text> : null}

@@ -474,6 +474,16 @@ const route$ = async (world, call) => {
 };
 
 const teams = (world, { method, rest, body }) => {
+  if (method === 'PUT' && rest[1] === 'members' && rest[3] === 'guardian-sms') {
+    const [teamId, , childId] = rest;
+    const child = (world.members[teamId] ?? []).find((member) => member.userId === childId);
+    if (byId(world.teams, teamId)?.role !== 'admin' || typeof child?.guardianSmsRequired !== 'boolean') {
+      return ok({ error: 'forbidden' }, 403);
+    }
+    child.guardianSmsRequired = body.required;
+    return ok({ required: body.required });
+  }
+
   if (rest[1] === 'sms-reminders') {
     const [teamId, , event] = rest;
     if (byId(world.teams, teamId)?.role !== 'admin') {

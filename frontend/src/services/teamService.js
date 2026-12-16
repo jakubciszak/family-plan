@@ -29,6 +29,10 @@ const teamService = {
         return await apiClient.get(`/api/teams/${teamId}/members`);
     },
 
+    setGuardianSms(teamId, userId, required) {
+        return apiClient.put('/api/teams/' + teamId + '/members/' + userId + '/guardian-sms', { required });
+    },
+
     // Invite user to team
     async inviteToTeam(teamId, inviteData) {
         return await apiClient.post(`/api/teams/${teamId}/invite`, inviteData);

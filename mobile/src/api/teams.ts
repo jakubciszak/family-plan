@@ -29,6 +29,7 @@ export type Member = {
   role: TeamRole;
   joinedAt: string;
   face: Face | null;
+  guardianSmsRequired?: boolean;
 };
 
 export type Invitation = {
@@ -87,3 +88,6 @@ export const readTeamMembers = (teamId: string): Promise<{ members: Member[]; in
 
 export const sendSms = (teamId: string, userId: string, message: string): Promise<{ status: 'accepted' }> =>
   apiClient.post(`/api/teams/${teamId}/members/${userId}/sms`, { message });
+
+export const setGuardianSms = (teamId: string, userId: string, required: boolean): Promise<{ required: boolean }> =>
+  apiClient.put('/api/teams/' + teamId + '/members/' + userId + '/guardian-sms', { required });

@@ -2,7 +2,7 @@
   "expo": {
     "name": "Family Plan",
     "slug": "family-plan",
-    "version": "1.0.16",
+    "version": "1.0.17",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "familyplan",
@@ -18,7 +18,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "pl.familyplan.app",
-      "versionCode": 17
+      "versionCode": 18
     },
     "web": {
       "output": "static",

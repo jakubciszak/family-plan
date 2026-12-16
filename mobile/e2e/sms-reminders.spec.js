@@ -20,3 +20,19 @@ test('administrator edits the evening SMS on a mobile viewport', async ({ app, p
     event: 'streak_at_risk', time: '17:10', enabled: true, message: 'Jeszcze możesz uratować serię.',
   });
 });
+
+test('verified guardian changes only the child setting, without sending SMS', async ({ app, page }) => {
+  const team = app.world.teams[0].id;
+  const child = app.world.members[team].find((member) => member.role === 'member');
+  child.guardianSmsRequired = false;
+  await app.signIn();
+  await app.goTo('Zespoły');
+
+  await page.getByRole('button', { name: 'SMS do: ' + child.userName }).click();
+  const control = page.getByRole('switch', { name: 'Wymagaj SMS-ów w tej grupie' });
+  await expect(control).not.toBeChecked();
+  await control.click();
+  await expect(control).toBeChecked();
+  expect(app.lastSent('PUT', '/api/teams/' + team + '/members/' + child.userId + '/guardian-sms').body).toEqual({ required: true });
+  expect(app.sent('POST', '/api/teams/' + team + '/members/' + child.userId + '/sms')).toEqual([]);
+});

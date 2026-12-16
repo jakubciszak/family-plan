@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Application\Service\GuardianSmsPolicy;
 use App\UserManagement\Domain\Entity\User;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
 use App\UserManagement\Domain\ValueObject\PhoneNumber;
@@ -17,7 +18,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_USER')]
 final readonly class OwnPhoneNumberApiController
 {
-    public function __construct(private UserRepositoryInterface $users)
+    public function __construct(private UserRepositoryInterface $users, private GuardianSmsPolicy $guardianSms)
     {
     }
 
@@ -65,6 +66,9 @@ final readonly class OwnPhoneNumberApiController
 
     private function reply(User $account): JsonResponse
     {
-        return new JsonResponse(['phoneNumber' => $account->phoneNumber()], headers: ['Cache-Control' => 'private, no-store']);
+        return new JsonResponse([
+            'phoneNumber' => $account->phoneNumber(),
+            'guardianSmsRequired' => $this->guardianSms->requires($account->id()),
+        ], headers: ['Cache-Control' => 'private, no-store']);
     }
 }

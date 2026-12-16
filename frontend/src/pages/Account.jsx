@@ -14,6 +14,7 @@ function Account({ user, points }) {
     const [saving, setSaving] = React.useState(false);
 
     const [phone, setPhone] = React.useState('');
+    const [guardianSms, setGuardianSms] = React.useState(false);
     const [phoneReady, setPhoneReady] = React.useState(false);
     const [phoneBusy, setPhoneBusy] = React.useState(false);
     const [phoneStatus, setPhoneStatus] = React.useState(null);
@@ -21,12 +22,14 @@ function Account({ user, points }) {
     React.useEffect(() => {
         let active = true;
         setPhone('');
+        setGuardianSms(false);
         setPhoneReady(false);
         setPhoneStatus(null);
         if (!user?.id) return undefined;
-        apiClient.get('/api/auth/phone-number').then(({ phoneNumber }) => {
+        apiClient.get('/api/auth/phone-number').then(({ phoneNumber, guardianSmsRequired }) => {
             if (active) {
                 setPhone(phoneNumber ?? '');
+                setGuardianSms(guardianSmsRequired === true);
                 setPhoneReady(true);
             }
         }).catch(() => {
@@ -125,6 +128,7 @@ function Account({ user, points }) {
             <section className="account-card">
                 <h3>{t('manualSms.phone.title')}</h3>
                 <p>{t('manualSms.phone.hint')}</p>
+                {guardianSms && <p role="status">{t('guardianSms.childNotice')}</p>}
                 <form onSubmit={savePhone} className="account-form">
                     <TextField id="ownPhoneNumber" type="tel" autoComplete="tel"
                         label={t('manualSms.phone.title')} value={phone} maxLength={40}

@@ -16,8 +16,6 @@ use App\Shared\Domain\Clock\ClockInterface;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
-use App\UserSettings\Domain\Repository\UserSettingsRepositoryInterface;
-use App\UserSettings\Domain\ValueObject\PreferenceType;
 use DateTimeZone;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -30,7 +28,7 @@ final readonly class ScheduledSmsReminders
         private SmsReminderCandidates $candidates,
         private TeamMembershipRepositoryInterface $memberships,
         private UserRepositoryInterface $users,
-        private UserSettingsRepositoryInterface $settings,
+        private GuardianSmsPolicy $guardianSms,
         private NotificationOrchestrator $notifications,
         private ClockInterface $clock,
         private LoggerInterface $logger,
@@ -74,8 +72,9 @@ final readonly class ScheduledSmsReminders
                 $userId = $membership->userId();
                 $user = $this->users->findById($userId);
                 $phone = $user?->phoneNumber();
+                $required = $this->guardianSms->requires($userId, $team, $owner->id());
                 if ($user === null || !$user->isActive() || $phone === null || trim($phone) === ''
-                    || !$this->allowsSms($userId)
+                    || (!$required && !$this->guardianSms->optedIn($userId))
                     || ($kind === SmsReminderEvent::StreakAtRisk && !$this->notifications->wants($userId, NotificationEvent::streakAtRisk()))
                     || !$this->candidates->matches($kind, $team, $userId, $today)) {
                     continue;
@@ -101,12 +100,5 @@ final readonly class ScheduledSmsReminders
         }
 
         return $result;
-    }
-
-    private function allowsSms(Uuid $userId): bool
-    {
-        return $this->settings->findByUserId($userId)
-            ?->getPreferenceByType(PreferenceType::notifications())
-            ?->isOptionEnabled('sms') ?? false;
     }
 }
