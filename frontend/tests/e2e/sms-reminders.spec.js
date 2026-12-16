@@ -1,9 +1,10 @@
 const { test, expect } = require('@playwright/test');
-const { setupAuthenticatedSession } = require('./fixtures');
+const { setupAuthenticatedSession, mockApiResponses } = require('./fixtures');
 
 test('team admin saves a timed rule and manually sends to a member', async ({ page }) => {
     await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }));
-    await setupAuthenticatedSession(page, 'admin');
+    await setupAuthenticatedSession(page, 'user');
+    await page.route('**/api/teams', (route) => route.fulfill({ json: mockApiResponses.userTeams }));
     await page.route('**/api/teams/invitations', (route) => route.fulfill({ json: { invitations: [] } }));
     await page.route('**/api/teams/team-1/members', (route) => route.fulfill({ json: {
         members: [{ id: 'm-1', userId: 'member-1', userName: 'Alex', userEmail: 'alex@example.com', role: 'member' }],

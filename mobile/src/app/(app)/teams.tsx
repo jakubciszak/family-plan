@@ -264,7 +264,7 @@ export default function TeamsScreen() {
                 )}
                 right={() => (
                   <View style={styles.titleSide}>
-                    {isSuperAdmin && team.role === 'admin' && (
+                    {team.role === 'admin' && (
                       <IconButton
                         icon="message-text-outline"
                         accessibilityLabel={t('manualSms.title', { name: member.userName })}
@@ -292,7 +292,7 @@ export default function TeamsScreen() {
               />
             ))}
 
-            {isSuperAdmin && team.role === 'admin' && <SmsReminderRules teamId={team.id} />}
+            {team.role === 'admin' && <SmsReminderRules teamId={team.id} />}
 
             {(pending[team.id] ?? []).length ? (
               <Card.Content style={{ gap: 12 }}>

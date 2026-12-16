@@ -37,7 +37,7 @@ test.describe('Zespoły', () => {
     await expect(app.field('Opis')).toHaveValue('Nasza rodzina');
 
     await app.field('Nazwa Zespołu').fill('Kowalscy i spółka');
-    await page.getByRole('button', { name: 'Zapisz' }).click();
+    await page.getByTestId('modal-surface').getByRole('button', { name: 'Zapisz', exact: true }).click();
 
     await expect(app.onScreen('team-Kowalscy i spółka')).toBeVisible();
     expect(app.lastSent('PUT', `/api/teams/${app.world.teams[0].id}`).body).toMatchObject({
@@ -54,6 +54,8 @@ test.describe('Zespoły', () => {
     await expect(page.getByRole('button', { name: 'Edytuj' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Zaproś Członka' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Usuń' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /SMS do:/ })).toHaveCount(0);
+    await expect(page.getByText('Automatyczne SMS-y', { exact: true })).toHaveCount(0);
   });
 
   test('zaproszenie wysyła adres i wybraną rolę', async ({ app, page }) => {

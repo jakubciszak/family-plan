@@ -61,14 +61,18 @@ final class SmsReminderApiTest extends ApiTestCase
         $this->authenticate(Role::ADMIN);
         self::assertSame(403, $this->putJson($path . '/streak_at_risk', $rule)->getStatusCode());
         $member = $this->authenticate(Role::USER);
-        self::getContainer()->get(TeamMembershipRepositoryInterface::class)->join(Uuid::fromString($team['teamId']), $member->id(), TeamRole::admin());
         self::assertSame(403, $this->putJson($path . '/streak_at_risk', $rule)->getStatusCode());
+        self::getContainer()->get(TeamMembershipRepositoryInterface::class)->join(Uuid::fromString($team['teamId']), $member->id(), TeamRole::admin());
+        self::assertCount(3, $this->getJson($path)['rules']);
+        self::assertSame(200, $this->putJson($path . '/streak_at_risk', $rule)->getStatusCode());
     }
 
     public function testSchedulerChecksTheStreakAtLocalTimeAndDoesNotRetryAnUncertainSend(): void
     {
         $team = $this->createTeamAndAdmin();
         $teamId = Uuid::fromString($team['teamId']);
+        $ruleOwner = $this->authenticate(Role::USER);
+        self::getContainer()->get(TeamMembershipRepositoryInterface::class)->join($teamId, $ruleOwner->id(), TeamRole::admin());
         $path = '/api/teams/' . $team['teamId'] . '/sms-reminders/streak_at_risk';
         self::assertSame(200, $this->putJson($path, ['enabled' => true, 'time' => '17:00', 'message' => 'Zajrzyj do Family Plan.'])->getStatusCode());
         $member = $this->authenticate(Role::USER);

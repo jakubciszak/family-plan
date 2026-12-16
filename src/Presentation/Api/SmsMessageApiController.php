@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
-#[IsGranted('ROLE_ADMIN')]
+#[IsGranted('ROLE_USER')]
 final class SmsMessageApiController extends AbstractController
 {
     public function __construct(
@@ -38,7 +38,7 @@ final class SmsMessageApiController extends AbstractController
     {
         $authenticated = $this->getUser();
         $actor = $authenticated instanceof User ? $this->users->findById($authenticated->id()) : null;
-        if ($actor === null || !$actor->isActive() || !$actor->isAdmin()) {
+        if ($actor === null || !$actor->isActive()) {
             return new JsonResponse(['error' => 'forbidden'], 403);
         }
 

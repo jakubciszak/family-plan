@@ -52,7 +52,7 @@ final class ManualSmsApiTest extends ApiTestCase
         $this->assertJsonResponse($this->postJson($url, ['message' => 'Hello']), 403);
         $regularTeamAdmin = $this->authenticate(Role::USER);
         static::getContainer()->get(TeamMembershipRepositoryInterface::class)->join(Uuid::fromString($team), $regularTeamAdmin->id(), TeamRole::admin());
-        $this->assertJsonResponse($this->postJson($url, ['message' => 'Hello']), 403);
+        self::assertSame('sms_disabled', $this->assertJsonResponse($this->postJson($url, ['message' => 'Hello']), 503)['error']);
     }
 
     public function testProviderAcceptanceAndRateLimitThroughHttpEndpoint(): void
@@ -61,6 +61,8 @@ final class ManualSmsApiTest extends ApiTestCase
         $target = $this->anotherAccount();
         $this->join($team, $target);
         $this->optIn($target);
+        $teamAdmin = $this->authenticate(Role::USER);
+        static::getContainer()->get(TeamMembershipRepositoryInterface::class)->join(Uuid::fromString($team), $teamAdmin->id(), TeamRole::admin());
         $transport = new MockHttpClient(static function (string $method, string $url, array $options): MockResponse {
             self::assertSame('POST', $method);
             self::assertSame('https://api.smsapi.pl/sms.do', $url);
