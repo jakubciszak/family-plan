@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ReactFlow, ReactFlowProvider, Background, Controls, Handle, MarkerType, Position, useReactFlow } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
@@ -11,11 +11,16 @@ const defaults = (kind, catalog) => ({
 })[kind];
 
 function Block({ data, selected }) {
-    const { block, tr, detail, traced } = data;
+    const { block, tr, detail, traced, disabled, openSettings } = data;
     const outputs = ports(block.kind);
     return (
-        <div className={'workflow-block workflow-block--' + block.kind + (selected ? ' workflow-block--selected' : '') + (traced ? ' workflow-block--traced' : '')}>
+        <div onDoubleClick={(event) => { event.stopPropagation(); openSettings(); }} className={'workflow-block workflow-block--' + block.kind + (selected ? ' workflow-block--selected' : '') + (traced ? ' workflow-block--traced' : '')}>
             {!isStart(block.kind) && <Handle type="target" id="in" position={Position.Left} />}
+            <button type="button" className="workflow-block-menu nodrag nopan"
+                aria-label={tr('editBlock') + ': ' + tr('blocks.' + block.kind)}
+                aria-haspopup="dialog" disabled={disabled}
+                onClick={(event) => { event.stopPropagation(); openSettings(); }}
+                onDoubleClick={(event) => event.stopPropagation()}>⋯</button>
             <div className="workflow-block-type">{tr('blocks.' + block.kind)}</div>
             <strong>{detail}</strong>
             <div className="workflow-block-ports">
@@ -32,8 +37,64 @@ const nodeTypes = { workflow: Block };
 const markerEnd = { type: MarkerType.ArrowClosed, width: 18, height: 18 };
 const paletteMime = 'application/x-family-plan-workflow';
 
+function SettingsModal({ title, onClose, closeLabel, children, disabled }) {
+    const dialog = useRef(null);
+    const heading = useId();
+    useEffect(() => {
+        const element = dialog.current;
+        element.showModal();
+        return () => { if (element.open) element.close(); };
+    }, []);
+
+    return <dialog ref={dialog} className="workflow-inspector" aria-labelledby={heading}
+        onCancel={(event) => { event.preventDefault(); onClose(); }}
+        onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+        onKeyDown={(event) => {
+            // Fields edit the draft; Enter in a field must not implicitly save or publish it.
+            if (event.key === 'Enter' && event.target instanceof HTMLInputElement) event.preventDefault();
+        }}>
+        <div className="workflow-modal-inner">
+            <header><h2 id={heading}>{title}</h2><button type="button" aria-label={closeLabel} onClick={onClose}>×</button></header>
+            <fieldset disabled={disabled}>{children}</fieldset>
+            <footer><button type="button" onClick={onClose}>{closeLabel}</button></footer>
+        </div>
+    </dialog>;
+}
+
 function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
     const surface = useRef(null);
+    const workspace = useRef(null);
+    const [fullscreen, setFullscreen] = useState(false);
+    const [dialogOpen, setDialogOpen] = useState(false);
+    const exitFullscreen = () => {
+        if (document.fullscreenElement === workspace.current) document.exitFullscreen().catch(() => {});
+        setFullscreen(false);
+    };
+    const enterFullscreen = () => {
+        setFullscreen(true);
+        // Keep the focus canvas usable in mobile browsers or embedded pages without Fullscreen API.
+        if (document.fullscreenEnabled && workspace.current.requestFullscreen) {
+            workspace.current.requestFullscreen().catch(() => {});
+        }
+    };
+    useEffect(() => {
+        const syncNativeExit = () => { if (!document.fullscreenElement) setFullscreen(false); };
+        document.addEventListener('fullscreenchange', syncNativeExit);
+        return () => document.removeEventListener('fullscreenchange', syncNativeExit);
+    }, []);
+    useEffect(() => {
+        if (!fullscreen) return;
+        const oldOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const closeOnEscape = (event) => {
+            if (event.key === 'Escape' && !dialogOpen && !document.fullscreenElement) setFullscreen(false);
+        };
+        document.addEventListener('keydown', closeOnEscape);
+        return () => {
+            document.body.style.overflow = oldOverflow;
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [fullscreen, dialogOpen]);
     const { screenToFlowPosition } = useReactFlow();
     const [selection, setSelection] = useState(null);
     const [connector, setConnector] = useState({ port: '', target: '' });
@@ -98,17 +159,25 @@ function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
         setSelection(next);
         setConnector({ port: '', target: '' });
     };
+    const open = (next) => {
+        if (disabled) return;
+        choose(next);
+        setDialogOpen(true);
+    };
+    const close = () => setDialogOpen(false);
     const remove = () => {
         if (block) write(blocks.filter(({ id }) => id !== block.id), links.filter(({ from, to }) => from !== block.id && to !== block.id));
         else if (edge) write(blocks, links.filter((item) => item !== edge));
         choose(null);
+        close();
     };
     const port = block ? connector.port || ports(block.kind).find((candidate) => !links.some((item) => item.from === block.id && item.port === candidate)) || '' : '';
     const targets = block ? blocks.filter((item) => canLink({ source: block.id, target: item.id, sourceHandle: port })) : [];
     const nodes = blocks.map((item) => ({
         id: item.id, type: 'workflow', position: item.position, selected: selection?.node === item.id,
         ariaLabel: tr('blocks.' + item.kind) + ': ' + describe(item),
-        data: { block: item, tr, detail: describe(item), traced: traced.has(item.id) },
+        data: { block: item, tr, detail: describe(item), traced: traced.has(item.id), disabled,
+            openSettings: () => open({ node: item.id }) },
     }));
     const edges = links.map((item) => ({
         id: edgeId(item), source: item.from, target: item.to, sourceHandle: item.port, targetHandle: 'in',
@@ -121,7 +190,15 @@ function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
         if (disabled) setTouchDrop(null);
     }, [disabled]);
 
-    return <div className="workflow-studio">
+    return <div ref={workspace} className={'workflow-editor' + (fullscreen ? ' workflow-editor--fullscreen' : '')}>
+        <div className="workflow-editor-toolbar">
+            <span>{tr('canvasHint')}</span>
+            <button type="button" aria-pressed={fullscreen} onClick={fullscreen ? exitFullscreen : enterFullscreen}>
+                {tr(fullscreen ? 'exitFullscreen' : 'fullscreen')}
+            </button>
+            {fullscreen && <button type="submit">{tr('save')}</button>}
+        </div>
+        <div className="workflow-studio">
         <aside className="workflow-palette" aria-label={tr('palette')}>
             <strong>{tr('palette')}</strong>
             <small>{tr('paletteHint')}</small>
@@ -161,8 +238,7 @@ function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
             <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} onNodesChange={move}
                 onConnect={connect} isValidConnection={canLink} nodesConnectable={!disabled} nodesDraggable={!disabled}
                 nodeExtent={[[-15900, -15900], [15900, 15900]]}
-                onNodeClick={(_, node) => choose({ node: node.id })}
-                onEdgeClick={(_, selected) => choose({ edge: selected.id })} onPaneClick={() => choose(null)}
+                onEdgeClick={(_, selected) => open({ edge: selected.id })} elementsSelectable={false}
                 onDragOver={(event) => { if (event.dataTransfer.types.includes(paletteMime)) {
                     event.preventDefault(); event.dataTransfer.dropEffect = 'copy';
                 } }}
@@ -170,14 +246,15 @@ function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
                     const kind = event.dataTransfer.getData(paletteMime);
                     if (kind) { event.preventDefault(); add(kind, toCanvas(event.clientX, event.clientY)); }
                 }}
-                deleteKeyCode={null} fitView fitViewOptions={{ padding: 0.13, maxZoom: 1 }} minZoom={0.25}
+                deleteKeyCode={null} zoomOnDoubleClick={false} autoPanOnNodeFocus={false} fitView fitViewOptions={{ padding: 0.13, maxZoom: 1 }} minZoom={0.25}
                 proOptions={{ hideAttribution: true }}>
                 <Background gap={18} size={1.4} />
                 <Controls showInteractive={false} aria-label={tr('canvas')} />
             </ReactFlow>
         </div>
-        <aside className="workflow-inspector" aria-label={tr('inspector')}>
-            <strong>{tr('inspector')}</strong>
+        </div>
+        {dialogOpen && (block || edge) && <SettingsModal title={tr(block ? 'inspector' : 'connectionSettings')}
+            onClose={close} closeLabel={tr('closeSettings')} disabled={disabled}>
             {block && <>
                 <p>{tr('blocks.' + block.kind)}</p>
                 {block.kind === 'schedule' && <label>{tr('at')}<input type="time" min="08:00" max="21:59"
@@ -210,8 +287,7 @@ function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
             </>}
             {edge && <><p>{tr('ports.' + edge.port)} → {describe(blocks.find(({ id }) => id === edge.to))}</p>
                 <button type="button" onClick={remove}>{tr('removeLink')}</button></>}
-            {!block && !edge && <small>{tr('canvasHint')}</small>}
-        </aside>
+        </SettingsModal>}
     </div>;
 }
 

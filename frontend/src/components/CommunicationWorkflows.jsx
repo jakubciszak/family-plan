@@ -32,7 +32,7 @@ const empty = () => asGraph({
     action: { channel: 'sms', message: '' },
 });
 
-export default function CommunicationWorkflows({ teamId }) {
+export default function CommunicationWorkflows({ teamId, onDirtyChange }) {
     const { t } = useTranslation();
     const tr = (key) => t('communicationWorkflows.' + key);
     const base = '/api/teams/' + teamId + '/communication-workflows';
@@ -46,10 +46,8 @@ export default function CommunicationWorkflows({ teamId }) {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState(null);
     const [loadCount, setLoadCount] = useState(0);
-    const [opened, setOpened] = useState(false);
 
     useEffect(() => {
-        if (!opened) return;
         let active = true;
         apiClient.get(base).then((response) => {
             if (!active) return;
@@ -60,9 +58,23 @@ export default function CommunicationWorkflows({ teamId }) {
             if (active) setStatus('loadError');
         });
         return () => { active = false; };
-    }, [base, loadCount, opened]);
+    }, [base, loadCount]);
 
     const dirty = JSON.stringify(draft) !== JSON.stringify(selected ? asGraph(selected.definition) : empty());
+    useEffect(() => {
+        onDirtyChange(dirty);
+        if (!dirty) return;
+        const warn = (event) => {
+            event.preventDefault();
+            event.returnValue = '';
+        };
+        window.addEventListener('beforeunload', warn);
+        return () => {
+            window.removeEventListener('beforeunload', warn);
+            onDirtyChange(false);
+        };
+    }, [dirty, onDirtyChange]);
+
     const publication = selected ? publications[selected.id] : null;
 
     const changePublication = async (action) => {
@@ -132,13 +144,13 @@ export default function CommunicationWorkflows({ teamId }) {
     };
 
     return (
-        <details className="communication-workflows" onToggle={(e) => { if (e.currentTarget.open) setOpened(true); }}>
-            <summary>{tr('title')}</summary>
+        <section className="communication-workflows" aria-label={tr('title')}>
             <p>{tr('description')}</p>
             {status && <p role="status">{tr(status)}</p>}
             {status === 'loadError' && (
                 <button type="button" onClick={() => { setStatus(null); setLoadCount((n) => n + 1); }}>{tr('retry')}</button>
             )}
+            {!catalog && status !== 'loadError' && <p role="status">{t('common.loading')}</p>}
             {catalog && (
                 <>
                     <label className="communication-workflows-list">
@@ -201,6 +213,6 @@ export default function CommunicationWorkflows({ teamId }) {
                     </section>}
                 </>
             )}
-        </details>
+        </section>
     );
 }

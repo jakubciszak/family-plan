@@ -1,5 +1,7 @@
 # Workflow komunikacji w Family Plan
 
+W osobnej zakładce **Workflow** widać tylko zespoły, którymi zalogowany użytkownik administruje. Na telefonie zakładka jest w menu **Więcej**. Przycisk **Pełny ekran** rozszerza edytor, a ustawienia bloku otwiera dwuklik lub przycisk „…” na bloku. Stare reguły SMS nadal są w **Zespołach**.
+
 W widoku WWW administratora grupy można przeciągać bloki z palety na płótno, łączyć porty strzałkami, ustawiać bloki i zapisać ich układ wraz z połączeniami. Jeden start (harmonogram lub zdarzenie), segmenty z wyjściami „Pasuje” / „Nie pasuje”, akcje SMS/push i zakończenie tworzą graf bez pętli. Szkic może być niekompletny; niepodłączona gałąź kończy przebieg. Symulacja podświetla przebytą ścieżkę i pokazuje treść wiadomości na fikcyjnych danych, bez wysyłki. Starszy szkic liniowy otwiera się jako graf. Dotychczasowa wysyłka SMS i jej harmonogram pozostają bez zmian. Inspiracja: [Event Filter w Synerise](https://hub.synerise.com/docs/automation/conditions/client-event-filter-node/) oraz [segment jako punkt startowy](https://hub.synerise.com/use-cases/discount-for-app/).
 
 ## Docelowy model
