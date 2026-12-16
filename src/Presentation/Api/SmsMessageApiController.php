@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Application\Service\GuardianSmsPolicy;
 use App\Notifications\Communication\Infrastructure\Persistence\ManualSmsCooldownStore;
 use App\Notifications\Domain\ValueObject\NotificationChannel;
 use App\Notifications\Domain\ValueObject\NotificationMessage;
@@ -13,8 +14,6 @@ use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface;
 use App\UserManagement\Domain\Entity\User;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
-use App\UserSettings\Domain\Repository\UserSettingsRepositoryInterface;
-use App\UserSettings\Domain\ValueObject\PreferenceType;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,7 +27,7 @@ final class SmsMessageApiController extends AbstractController
         private readonly TeamMembershipRepositoryInterface $memberships,
         private readonly UserRepositoryInterface $users,
         private readonly SmsApiAdapter $sms,
-        private readonly UserSettingsRepositoryInterface $settings,
+        private readonly GuardianSmsPolicy $guardianSms,
         private readonly ManualSmsCooldownStore $cooldowns,
     ) {
     }
@@ -74,8 +73,7 @@ final class SmsMessageApiController extends AbstractController
             return new JsonResponse(['error' => 'missing_phone'], 422);
         }
 
-        $channels = $this->settings->findByUserId($recipient)?->getPreferenceByType(PreferenceType::notifications());
-        if (!$channels?->isOptionEnabled('sms')) {
+        if (!$this->guardianSms->optedIn($recipient) && !$this->guardianSms->requires($recipient, $team, $actor->id())) {
             return new JsonResponse(['error' => 'sms_recipient_opted_out'], 422);
         }
 

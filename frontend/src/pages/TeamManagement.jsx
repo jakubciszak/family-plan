@@ -32,6 +32,24 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
     const [smsError, setSmsError] = useState(null);
     const [smsBusy, setSmsBusy] = useState(false);
 
+    const setGuardianSms = async (required) => {
+        if (smsBusy || !smsTarget || typeof smsTarget.member.guardianSmsRequired !== 'boolean') return;
+        const { teamId, member } = smsTarget;
+        setSmsBusy(true);
+        setSmsError(null);
+        try {
+            const result = await teamService.setGuardianSms(teamId, member.userId, required);
+            const patch = (item) => item.userId === member.userId ? { ...item, guardianSmsRequired: result.required } : item;
+            setMembers((items) => items.map(patch));
+            setSmsTarget((target) => target ? { ...target, member: patch(target.member) } : target);
+        } catch (error) {
+            const code = error.response?.data?.error;
+            setSmsError(t(code === 'missing_phone' ? 'manualSms.errors.missing_phone' : 'guardianSms.error'));
+        } finally {
+            setSmsBusy(false);
+        }
+    };
+
     const sendSms = async () => {
         if (smsBusy || !smsTarget || !smsText.trim()) return;
         setSmsBusy(true);
@@ -428,6 +446,16 @@ const TeamManagement = ({ user, onMembershipChanged, onInspectMember }) => {
                     <Button disabled={smsBusy || !smsText.trim()} onClick={sendSms}>{t('manualSms.send')}</Button>
                 </>}
             >
+                {typeof smsTarget?.member.guardianSmsRequired === 'boolean' && (
+                    <div>
+                        <label>
+                            <input type="checkbox" checked={smsTarget.member.guardianSmsRequired} disabled={smsBusy}
+                                onChange={(event) => void setGuardianSms(event.target.checked)} />
+                            {t('guardianSms.required')}
+                        </label>
+                        <p>{t('guardianSms.hint')}</p>
+                    </div>
+                )}
                 <label htmlFor="manual-sms-text">{t('manualSms.message')}</label>
                 <textarea id="manual-sms-text" maxLength={160} value={smsText} disabled={smsBusy}
                     onChange={(event) => setSmsText(event.target.value)} />

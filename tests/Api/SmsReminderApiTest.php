@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use App\Notifications\Communication\Application\Service\GuardianSmsPolicy;
 use App\Notifications\Communication\Application\Service\ScheduledSmsReminders;
 use App\Notifications\Communication\Application\Service\SmsReminderCandidates;
 use App\Notifications\Communication\Domain\ValueObject\SmsReminderEvent;
@@ -30,11 +31,6 @@ use App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface;
 use App\TeamManagement\Domain\ValueObject\TeamRole;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
 use App\UserManagement\Domain\ValueObject\Role;
-use App\UserSettings\Domain\Entity\UserSettings;
-use App\UserSettings\Domain\Repository\UserSettingsRepositoryInterface;
-use App\UserSettings\Domain\ValueObject\PreferenceOption;
-use App\UserSettings\Domain\ValueObject\PreferenceType;
-use App\UserSettings\Domain\ValueObject\UserPreference;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Psr\Log\NullLogger;
@@ -79,7 +75,6 @@ final class SmsReminderApiTest extends ApiTestCase
         $container = self::getContainer();
         $members = $container->get(TeamMembershipRepositoryInterface::class);
         $users = $container->get(UserRepositoryInterface::class);
-        $settings = $container->get(UserSettingsRepositoryInterface::class);
         $members->join($teamId, $member->id(), TeamRole::member());
         $member->updatePhoneNumber('+48500000001');
         $users->save($member);
@@ -109,7 +104,7 @@ final class SmsReminderApiTest extends ApiTestCase
         $store = new SmsReminderStore($container->get(Connection::class));
         $candidates = new SmsReminderCandidates($executionRepo, $templates, new TaskTypePool($executionRepo, $clock),
             $bonusRules, new StreakDailyPoints($executionRepo), $container->get(PartyResponsibilities::class));
-        $runner = new ScheduledSmsReminders($gateway, $store, $candidates, $members, $users, $settings,
+        $runner = new ScheduledSmsReminders($gateway, $store, $candidates, $members, $users, $container->get(GuardianSmsPolicy::class),
             $container->get(NotificationOrchestrator::class), $clock, new NullLogger(), true);
 
         self::assertTrue($candidates->matches(SmsReminderEvent::AvailableTask, $teamId, Uuid::fromString($team['adminId']), $clock->current));
@@ -118,9 +113,9 @@ final class SmsReminderApiTest extends ApiTestCase
         self::assertSame(0, $runner->run(false)['eligible']); // 16:59 Warsaw.
         $clock->current = new DateTimeImmutable('2026-12-15 16:00:00Z');
         self::assertSame(0, $runner->run(false)['eligible']); // No recipient opt-in.
-        $preferences = UserSettings::create($member->id());
-        $preferences->updatePreference(UserPreference::create(PreferenceType::notifications(), [PreferenceOption::create('sms', true)]));
-        $settings->save($preferences);
+        $policy = $container->get(GuardianSmsPolicy::class);
+        $policy->grant($teamId, $ruleOwner->id(), $member->id(), $container->get(ClockInterface::class)->now()->modify('+1 day'));
+        self::assertTrue($policy->setRequired($teamId, $ruleOwner->id(), $member->id(), true));
 
         self::assertSame(['eligible' => 1, 'accepted' => 0, 'failed' => 0], $runner->run(true));
         self::assertSame(0, $http->getRequestsCount());

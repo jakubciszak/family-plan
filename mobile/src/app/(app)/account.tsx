@@ -27,6 +27,7 @@ export default function AccountScreen() {
   const [saving, setSaving] = useState(false);
 
   const [phone, setPhone] = useState('');
+  const [guardianSms, setGuardianSms] = useState(false);
   const [phoneReady, setPhoneReady] = useState(false);
   const [phoneBusy, setPhoneBusy] = useState(false);
   const [phoneStatus, setPhoneStatus] = useState<string | null>(null);
@@ -34,11 +35,13 @@ export default function AccountScreen() {
   useFocusEffect(useCallback(() => {
     let active = true;
     setPhoneReady(false);
+    setGuardianSms(false);
     setPhoneStatus(null);
-    void apiClient.get<{ phoneNumber: string | null }>('/api/auth/phone-number')
-      .then(({ phoneNumber }) => {
+    void apiClient.get<{ phoneNumber: string | null; guardianSmsRequired?: boolean }>('/api/auth/phone-number')
+      .then(({ phoneNumber, guardianSmsRequired }) => {
         if (active) {
           setPhone(phoneNumber ?? '');
+          setGuardianSms(guardianSmsRequired === true);
           setPhoneReady(true);
         }
       })
@@ -140,6 +143,7 @@ export default function AccountScreen() {
         <Card.Title title={t('manualSms.phone.title')} titleVariant="titleMedium" />
         <Card.Content style={styles.form}>
           <Text>{t('manualSms.phone.hint')}</Text>
+          {guardianSms ? <Text>{t('guardianSms.childNotice')}</Text> : null}
           <TextInput mode="outlined" keyboardType="phone-pad" autoComplete="tel"
             label={t('manualSms.phone.title')} value={phone} maxLength={40}
             disabled={!phoneReady || phoneBusy} onChangeText={setPhone} />

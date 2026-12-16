@@ -1057,6 +1057,12 @@
       "not_found": "Ta osoba nie należy już do zespołu."
     }
   },
+  "guardianSms": {
+    "required": "Wymagaj SMS-ów w tej grupie",
+    "hint": "To ustawienie opiekuna dla tego dziecka. Nie wysyła SMS-a i nie uruchamia automatycznych przypomnień.",
+    "error": "Nie udało się zapisać ustawienia opiekuna.",
+    "childNotice": "Opiekun włączył wymagane SMS-y dla co najmniej jednej Twojej grupy. Twoje ustawienia SMS nadal obowiązują w pozostałych grupach."
+  },
   "smsReminders": {
     "teamSettings": "Ręczne i automatyczne SMS-y skonfigurujesz w sekcji Zespoły.",
     "title": "Automatyczne SMS-y",

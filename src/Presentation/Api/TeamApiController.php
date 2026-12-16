@@ -7,6 +7,7 @@ namespace App\Presentation\Api;
 use App\Presentation\Api\Dto\Team\CreateTeamRequest;
 use App\Presentation\Api\Dto\Team\InviteToTeamRequest;
 use App\Presentation\Api\Dto\Team\UpdateTeamRequest;
+use App\Notifications\Communication\Application\Service\GuardianSmsPolicy;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Application\Command\AcceptInvitationCommand;
 use App\TeamManagement\Application\Command\CreateTeamCommand;
@@ -49,7 +50,8 @@ class TeamApiController extends AbstractController
         private readonly InvitationLinkGenerator $invitationLink,
         private readonly TeamInvitationRepositoryInterface $invitationRepository,
         private readonly TeamRepositoryInterface $teamRepository,
-        private readonly Personalisations $personalisations
+        private readonly Personalisations $personalisations,
+        private readonly GuardianSmsPolicy $guardianSms
     ) {
     }
 
@@ -241,8 +243,17 @@ class TeamApiController extends AbstractController
         $members = $this->queryBus->dispatch(new GetTeamMembersQuery($id))
             ->last(HandledStamp::class)->getResult();
 
+        $controls = $this->guardianSms->controls($teamId, $this->currentUserId());
         $payload = [
-            'members' => array_map(fn (TeamMembership $member) => $this->serializeMember($member), $members),
+            'members' => array_map(function (TeamMembership $member) use ($controls): array {
+                $data = $this->serializeMember($member);
+                $id = $member->userId()->value();
+                if (array_key_exists($id, $controls)) {
+                    $data['guardianSmsRequired'] = $controls[$id];
+                }
+
+                return $data;
+            }, $members),
         ];
 
         if ($this->memberships->isAdmin($this->currentUserId(), $teamId)) {
@@ -255,7 +266,7 @@ class TeamApiController extends AbstractController
             ));
         }
 
-        return $this->json($payload);
+        return $this->json($payload, headers: ['Cache-Control' => 'private, no-store']);
     }
 
     #[Route('/{id}/invite', name: 'invite', methods: ['POST'])]

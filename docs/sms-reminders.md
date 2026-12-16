@@ -36,3 +36,13 @@ Jednorazowa konfiguracja przed pierwszym wydaniem z SMS:
 4. `SMS_API_SENDER`, `SMS_API_ENABLED` i `SMS_REMINDERS_ENABLED` pozostają osobnymi ustawieniami na VPS. Domyślne `0` nie pozwoli na wysłanie żadnej wiadomości po samym wydaniu.
 
 Usunięcie sekretu w GitHub nie cofa dostępu po stronie SMSAPI. Przy wycofaniu tokena usuń go również z VPS i unieważnij w SMSAPI. Nie drukuj pliku sekretu przy testach.
+
+## SMS-y wymagane przez opiekuna
+
+Funkcja jest domyślnie niedostępna dla wszystkich kont. Operator po niezależnym potwierdzeniu relacji opiekun–dziecko może utworzyć przydział dla konkretnej grupy. Nie należy traktować zwykłego członka jako dziecka ani tworzyć przydziału na podstawie nazwy konta. Ustaw datę wygaśnięcia najpóźniej na dzień osiągnięcia pełnoletności dziecka (początek dnia, czas polski). Nie przechowuj dokumentów w aplikacji ani w zgłoszeniach.
+
+- Utwórz: `php bin/console app:guardian-sms:grant TEAM_ID GUARDIAN_ID CHILD_ID --verified --until=YYYY-MM-DD`.
+- Cofnij: `php bin/console app:guardian-sms:grant TEAM_ID GUARDIAN_ID CHILD_ID --revoke`.
+- Sam przydział nie włącza SMS-ów. Zalogowany opiekun zaznacza „Wymagaj SMS-ów w tej grupie” w oknie SMS danego dziecka. Przełącznik jest widoczny tylko dla zweryfikowanego opiekuna. Dziecko widzi na swoim koncie informację o wymaganym kanale.
+- Przełącznik nie zmienia osobistej preferencji; odznaczenie przywraca jej zastosowanie w grupie, jeśli żaden inny zweryfikowany opiekun w tej grupie nie wymaga SMS-ów. Wygaśnięcie, cofnięcie, dezaktywacja konta lub utrata członkostwa unieważnia przydział. Ponowne dołączenie nie przywraca starego przydziału.
+- Wymaganie dotyczy ręcznych SMS-ów od opiekuna oraz aktywnych reguł SMS zapisanych przez tego opiekuna, wyłącznie w grupie. Zmiana numeru nie przenosi wymagania na nowy numer: opiekun musi je włączyć ponownie. Nadal wymagany jest zapisany i potwierdzony z rodziną numer. Nie zmienia powiadomień push ani ustawień dorosłych. Nie włącza operatora, harmonogramu ani indywidualnych reguł.

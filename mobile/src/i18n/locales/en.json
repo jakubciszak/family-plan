@@ -1001,6 +1001,12 @@
       "not_found": "This person no longer belongs to the team."
     }
   },
+  "guardianSms": {
+    "required": "Require SMS in this team",
+    "hint": "Guardian setting for this child. It does not send an SMS or start automatic reminders.",
+    "error": "The guardian SMS setting could not be saved.",
+    "childNotice": "A guardian requires SMS for at least one of your teams. Your own SMS preference still applies in your other teams."
+  },
   "smsReminders": {
     "teamSettings": "Manual and automatic SMS settings are in Teams.",
     "title": "Automatic SMS reminders",
