@@ -101,4 +101,42 @@ final class CommunicationWorkflowApiTest extends ApiTestCase
         $invalid['graph']['edges'][] = $edge('sms', 'next', 'missing');
         self::assertSame(422, $this->postJson($path, ['definition' => $invalid])->getStatusCode(), 'No dangling edges');
     }
+    public function testPublicationIsExplicitScopedVersionedAndPausable(): void
+    {
+        $admin = $this->authenticate(Role::USER);
+        $team = $this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Live workflow group']), 201)['id'];
+        $other = $this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Other workflow group']), 201)['id'];
+        $path = '/api/teams/' . $team . '/communication-workflows';
+        $node = static fn (string $id, string $kind, string $value): array => compact('id', 'kind', 'value') + ['position' => ['x' => 80, 'y' => 80]];
+        $edge = static fn (string $from, string $port, string $to): array => compact('from', 'port', 'to');
+        $definition = ['name' => 'Streak workflow', 'graph' => [
+            'nodes' => [
+                $node('start', 'schedule', '17:00'), $node('segment', 'segment', 'streak_at_risk'),
+                $node('sms', 'sms', 'Your streak is at risk.'), $node('end', 'end', ''),
+            ],
+            'edges' => [$edge('start', 'next', 'segment'), $edge('segment', 'yes', 'sms'), $edge('segment', 'no', 'end')],
+        ]];
+        $draft = $this->assertJsonResponse($this->postJson($path, compact('definition')), 201);
+        $id = $draft['id'];
+        self::assertSame([], $this->getJson($path)['publications']);
+        self::assertSame(409, $this->postJson($path . '/' . $id . '/publish', ['revision' => 2])->getStatusCode());
+        self::assertSame(409, $this->postJson('/api/teams/' . $other . '/communication-workflows/' . $id . '/publish', ['revision' => 1])->getStatusCode());
+        $this->authenticate(Role::ADMIN);
+        self::assertSame(403, $this->postJson($path . '/' . $id . '/publish', ['revision' => 1])->getStatusCode());
+        $this->loginAs($admin);
+        $published = $this->assertJsonResponse($this->postJson($path . '/' . $id . '/publish', ['revision' => 1]));
+        self::assertTrue($published['active']);
+        self::assertSame($published, $this->assertJsonResponse($this->postJson($path . '/' . $id . '/publish', ['revision' => 1])));
+        self::assertSame($published, $this->getJson($path)['publications'][$id]);
+        $duplicate = $this->assertJsonResponse($this->postJson($path, compact('definition')), 201);
+        self::assertSame(409, $this->postJson($path . '/' . $duplicate['id'] . '/publish', ['revision' => 1])->getStatusCode());
+        $definition['graph']['nodes'][2]['kind'] = 'push';
+        $updated = $this->assertJsonResponse($this->putJson($path . '/' . $id, ['definition' => $definition, 'revision' => 1]));
+        self::assertSame(2, $updated['revision']);
+        self::assertSame(422, $this->postJson($path . '/' . $id . '/publish', ['revision' => 2])->getStatusCode());
+        self::assertSame($published, $this->getJson($path)['publications'][$id]);
+        $paused = $this->assertJsonResponse($this->postJson($path . '/' . $id . '/pause', ['generation' => $published['generation']]));
+        self::assertFalse($paused['active']);
+        self::assertTrue($this->assertJsonResponse($this->postJson($path . '/' . $duplicate['id'] . '/publish', ['revision' => 1]))['active']);
+    }
 }

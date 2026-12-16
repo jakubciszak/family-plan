@@ -48,3 +48,5 @@
 .workflow-palette .workflow-palette-item { font-size: .86rem; }
 .workflow-palette-item span { display: inline-block; margin-inline-end: .15rem; }
 @media (max-width: 950px) { .workflow-studio { grid-template-columns: 1fr; } }
+.workflow-publication { margin-block: 1rem; padding: .8rem; border: 1px solid var(--md-sys-color-outline-variant, #bdc5d6); border-radius: 12px; }
+.workflow-publication p { margin-block: .4rem .8rem; }

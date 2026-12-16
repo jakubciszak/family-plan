@@ -7,6 +7,7 @@ namespace App\Notifications\Communication\Application\Service;
 use App\Notifications\Communication\Domain\ValueObject\NotificationEvent;
 use App\Notifications\Communication\Domain\ValueObject\SmsReminderEvent;
 use App\Notifications\Communication\Infrastructure\Persistence\SmsReminderStore;
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowPublicationStore;
 use App\Notifications\Communication\Service\NotificationOrchestrator;
 use App\Notifications\Domain\ValueObject\NotificationChannel;
 use App\Notifications\Domain\ValueObject\NotificationMessage;
@@ -17,6 +18,7 @@ use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
 use DateTimeZone;
+use Doctrine\DBAL\Exception\TableNotFoundException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
@@ -33,6 +35,7 @@ final readonly class ScheduledSmsReminders
         private ClockInterface $clock,
         private LoggerInterface $logger,
         #[Autowire('%env(bool:SMS_REMINDERS_ENABLED)%')] private bool $enabled,
+        private WorkflowPublicationStore $workflows,
     ) {
     }
 
@@ -56,10 +59,26 @@ final readonly class ScheduledSmsReminders
             $this->store->purgeBefore($today->modify('-30 days')->format('Y-m-d'));
         }
 
-        foreach ($this->store->enabled() as $rule) {
+        try {
+            $published = $this->workflows->enabled();
+        } catch (TableNotFoundException) {
+            // The cron container can start before the web container finishes the additive migration.
+            $this->logger->warning('Live workflows are unavailable; processing existing reminder rules');
+            $published = [];
+        }
+
+        foreach ([...$published, ...$this->store->enabled()] as $rule) {
             $kind = SmsReminderEvent::tryFrom($rule['event']);
             if ($kind === null || !SmsReminderEvent::isDue($rule['send_at'], $now)) {
                 continue;
+            }
+
+            if (isset($rule['published_at'])) {
+                [$hour, $minute] = array_map('intval', explode(':', $rule['send_at']));
+                if (new \DateTimeImmutable($rule['published_at']) > $today->setTime($hour, $minute)) {
+                    // Publishing during or after a slot never starts a historical occurrence.
+                    continue;
+                }
             }
 
             $team = Uuid::fromString($rule['team_id']);
@@ -81,7 +100,13 @@ final readonly class ScheduledSmsReminders
                 }
 
                 ++$result['eligible'];
-                if ($dryRun || !$this->store->claim($team, $userId, $kind->value, $day)) {
+                if ($dryRun) {
+                    continue;
+                }
+                $claimed = isset($rule['generation'])
+                    ? $this->workflows->claimIfCurrent($rule, $userId, $day, $this->store)
+                    : $this->store->claim($team, $userId, $kind->value, $day);
+                if (!$claimed) {
                     continue;
                 }
 

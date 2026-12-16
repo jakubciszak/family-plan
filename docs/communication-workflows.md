@@ -17,3 +17,11 @@ W widoku WWW administratora grupy można przeciągać bloki z palety na płótno
 1. Szkice i symulacja na danych przykładowych, bez integracji transportu.
 2. Jeden adapter rzeczywistego zdarzenia z jednoznacznym teamId i jedna reguła czasowa pracująca w cieniu: suchy przebieg na rzeczywistych danych grupy, bez dostawy i bez pokazywania numerów.
 3. Publikacja i audyt na testowej grupie, zachowując istniejące limity oraz preferencje. Przed zastąpieniem obecnego crona porównaj decyzje obu ścieżek i przełącz regułę tak, by nie mogły wysłać równolegle. Dopiero potem kolejne zdarzenia, własne segmenty i gałęzie typu czekaj / warunek / zakończ.
+
+## Pierwsze publikowane workflow: SMS z harmonogramu
+
+- Wspierany graf: **harmonogram → jeden segment przypomnienia → SMS na wyjściu „Pasuje”**, opcjonalnie „Nie pasuje” → Koniec. Segmenty: otwarte obowiązki, dostępne zadanie, zagrożona seria. Nieobsługiwane grafy można zapisywać i symulować, ale serwer odrzuca ich publikację.
+- Publikacja zapisuje osobną rewizję wykonawczą. Edycja szkicu niczego nie zmienia w aktywnym workflow. Wstrzymanie odcina kolejne roszczenia do wysyłki, nie cofa SMS-u już zleconego. Właściciel publikacji musi nadal administrować grupą.
+- Obsługuje ją istniejący cron z flagą SMS, na bieżących danych uprawnionych odbiorców i w istniejącym 15‑minutowym oknie czasu Warszawy; publikacja po starcie okna go nie nadrabia.
+- Jedna aktywna publikacja na grupę i typ przypomnienia. Legacy i workflow nadal korzystają z **tego samego** trwałego klucza użytkownik + typ przypomnienia + dzień Warszawy, także między grupami. Pierwsze skuteczne zarezerwowanie próby wygrywa; przy tym samym czasie workflow jest sprawdzane przed legacy. Zapis publikacji nie wyłącza starszej reguły. Status nieznany nie uruchamia kolejnej próby.
+- Zdarzenia, push, dowolne rozgałęzienia i segmenty nie uruchamiają się na żywo. Pierwszy kandydat na zdarzenie: zgłoszenie zadania do akceptacji przez przypisanego użytkownika, z zespołem wynikającym z zadania, czasem zapisu i odrębnym dniem wykonania; nie używać fallbacku do wszystkich grup.

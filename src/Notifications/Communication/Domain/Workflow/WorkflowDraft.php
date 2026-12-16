@@ -7,7 +7,7 @@ namespace App\Notifications\Communication\Domain\Workflow;
 final class WorkflowDraft
 {
     public const EVENTS = ['task_execution.completed', 'points.awarded'];
-    public const SEGMENTS = ['active_members', 'no_task_completed_today', 'streak_at_risk'];
+    public const SEGMENTS = ['active_members', 'no_task_completed_today', 'streak_at_risk', 'open_chores', 'available_task'];
 
     /**
      * A linear definition with one decision: a non-matching segment ends the run.
@@ -48,13 +48,15 @@ final class WorkflowDraft
         $active = $sample['active'] ?? null;
         $completed = $sample['completedToday'] ?? null;
         $risk = $sample['streakAtRisk'] ?? null;
-        if (!is_bool($active) || !is_int($completed) || $completed < 0 || !is_bool($risk)) {
+        $chores = $sample['openChores'] ?? false;
+        $available = $sample['availableTask'] ?? false;
+        if (!is_bool($chores) || !is_bool($available) || !is_bool($active) || !is_int($completed) || $completed < 0 || !is_bool($risk)) {
             throw new \InvalidArgumentException('Invalid sample facts.');
         }
         if (isset($draft['graph'])) {
-            return WorkflowGraph::preview($draft['graph'], $active, $completed, $risk);
+            return WorkflowGraph::preview($draft['graph'], $active, $completed, $risk, $chores, $available);
         }
-        $matches = self::matches($draft['segment'], $active, $completed, $risk);
+        $matches = self::matches($draft['segment'], $active, $completed, $risk, $chores, $available);
 
         return [
             'steps' => [
@@ -66,14 +68,15 @@ final class WorkflowDraft
         ];
     }
 
-    public static function matches(string $segment, bool $active, int $completed, bool $risk): bool
+    public static function matches(string $segment, bool $active, int $completed, bool $risk, bool $chores, bool $available): bool
     {
         return $active && match ($segment) {
             'active_members' => true,
             'no_task_completed_today' => $completed === 0,
-            'streak_at_risk' => $risk,
+            'streak_at_risk' => $completed === 0 && $risk,
+            'open_chores' => $chores,
+            'available_task' => $completed === 0 && $available,
         };
-
     }
 
     private static function shortText(mixed $value, int $maxLength): string

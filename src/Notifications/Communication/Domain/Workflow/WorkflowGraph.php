@@ -87,7 +87,7 @@ final class WorkflowGraph
         return ['nodes' => array_values($parsed), 'edges' => $links];
     }
 
-    public static function preview(array $graph, bool $active, int $completedToday, bool $risk): array
+    public static function preview(array $graph, bool $active, int $completedToday, bool $risk, bool $chores, bool $available): array
     {
         $nodes = array_column($graph['nodes'], null, 'id');
         $next = [];
@@ -112,7 +112,7 @@ final class WorkflowGraph
             $result = 'simulated';
             switch ($node['kind']) {
                 case 'segment':
-                    $matches = WorkflowDraft::matches($node['value'], $active, $completedToday, $risk);
+                    $matches = WorkflowDraft::matches($node['value'], $active, $completedToday, $risk, $chores, $available);
                     $result = $matches ? 'matched' : 'skipped';
                     $port = $matches ? 'yes' : 'no';
                     break;

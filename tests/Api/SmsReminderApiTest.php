@@ -9,6 +9,8 @@ use App\Notifications\Communication\Application\Service\ScheduledSmsReminders;
 use App\Notifications\Communication\Application\Service\SmsReminderCandidates;
 use App\Notifications\Communication\Domain\ValueObject\SmsReminderEvent;
 use App\Notifications\Communication\Infrastructure\Persistence\SmsReminderStore;
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowDraftStore;
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowPublicationStore;
 use App\Notifications\Communication\Service\NotificationOrchestrator;
 use App\Notifications\Infrastructure\Adapter\SmsApiAdapter;
 use App\Party\Application\Service\PartyResponsibilities;
@@ -105,7 +107,7 @@ final class SmsReminderApiTest extends ApiTestCase
         $candidates = new SmsReminderCandidates($executionRepo, $templates, new TaskTypePool($executionRepo, $clock),
             $bonusRules, new StreakDailyPoints($executionRepo), $container->get(PartyResponsibilities::class));
         $runner = new ScheduledSmsReminders($gateway, $store, $candidates, $members, $users, $container->get(GuardianSmsPolicy::class),
-            $container->get(NotificationOrchestrator::class), $clock, new NullLogger(), true);
+            $container->get(NotificationOrchestrator::class), $clock, new NullLogger(), true, $container->get(WorkflowPublicationStore::class));
 
         self::assertTrue($candidates->matches(SmsReminderEvent::AvailableTask, $teamId, Uuid::fromString($team['adminId']), $clock->current));
         self::assertFalse($candidates->matches(SmsReminderEvent::AvailableTask, Uuid::generate(), $member->id(), $clock->current));
@@ -129,6 +131,43 @@ final class SmsReminderApiTest extends ApiTestCase
         $executionRepo->save($open);
         self::assertTrue($candidates->matches(SmsReminderEvent::OpenChores, $teamId, $member->id(), $today));
         self::assertFalse($candidates->matches(SmsReminderEvent::OpenChores, Uuid::generate(), $member->id(), $today));
+        $publications = $container->get(WorkflowPublicationStore::class);
+        $drafts = $container->get(WorkflowDraftStore::class);
+        $definition = [
+            'name' => 'Live chores', 'trigger' => ['type' => 'schedule', 'at' => '17:00'],
+            'segment' => 'open_chores', 'action' => ['channel' => 'sms', 'message' => 'Open task reminder'],
+        ];
+        $draft = $drafts->create($teamId, $definition);
+        $id = Uuid::fromString($draft['id']);
+        $published = $publications->publish($teamId, $id, $ruleOwner->id(), 1, $clock->current->modify('+1 minute'));
+        self::assertTrue($published['active']);
+        self::assertSame(0, $runner->run(false)['failed'], 'A workflow published after the slot does not replay it.');
+        self::assertSame(1, $http->getRequestsCount());
+
+        $publications->pause($teamId, $id, Uuid::fromString($published['generation']), $clock->current);
+        self::assertNotContains($id->value(), array_column($publications->enabled(), 'draft_id'));
+        $published = $publications->publish($teamId, $id, $ruleOwner->id(), 1, $clock->current->modify('-1 minute'));
+        $drafts->update($teamId, $id, 1, array_replace($definition, ['action' => ['channel' => 'sms', 'message' => 'Unpublished message']]));
+        $store->save($teamId, $ruleOwner->id(), 'open_chores', '17:00', true, 'Legacy message');
+        $requests = [];
+        $successHttp = new MockHttpClient(static function ($method, $url, $options) use (&$requests) {
+            $requests[] = $options['body'];
+            return new MockResponse('{"count":1,"list":[{"id":"test-id","status":"QUEUE"}]}');
+        });
+        $successGateway = new SmsApiAdapter($successHttp, 'https://api.smsapi.pl', 'test-only', 'FamilyPlan', true);
+        $liveRunner = new ScheduledSmsReminders($successGateway, $store, $candidates, $members, $users, $policy,
+            $container->get(NotificationOrchestrator::class), $clock, new NullLogger(), true, $publications);
+        self::assertSame(0, $liveRunner->run(true)['accepted']);
+        self::assertSame([], $requests);
+        self::assertSame(1, $liveRunner->run(false)['accepted']);
+        self::assertSame(0, $liveRunner->run(false)['accepted']);
+        self::assertCount(1, $requests);
+        self::assertStringContainsString('Open task reminder', urldecode($requests[0]));
+        self::assertStringNotContainsString('Unpublished message', urldecode($requests[0]));
+        $loadedRun = array_column($publications->enabled(), null, 'draft_id')[$id->value()];
+        $publications->pause($teamId, $id, Uuid::fromString($published['generation']), $clock->current);
+        self::assertFalse($publications->claimIfCurrent($loadedRun, $member->id(), '2026-12-16', $store), 'A paused run cannot claim a new recipient.');
+
         $open->complete($member->id(), $clock);
         $executionRepo->save($open);
         self::assertFalse($candidates->matches(SmsReminderEvent::OpenChores, $teamId, $member->id(), $today));
