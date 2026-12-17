@@ -162,6 +162,21 @@ export const requestTokens = async (email: string, password: string) => {
   return body as { token: string; refresh_token: string; user: AuthenticatedUser };
 };
 
+// A mobile sign-out used to be entirely local. Report the explicit action when reachable
+// without trying to refresh a token, and never keep the user signed in when offline.
+export const reportLogout = async (): Promise<void> => {
+  const tokens = await readTokens();
+  if (!tokens) return;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 1500);
+  try {
+    await send('/api/auth/logout', { method: 'POST', signal: controller.signal }, tokens.accessToken);
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
 export type AuthenticatedUser = {
   id: string;
   name: string;

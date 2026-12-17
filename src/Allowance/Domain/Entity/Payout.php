@@ -53,7 +53,10 @@ class Payout
         private ?DateTimeImmutable $settledAt = null,
 
         #[ORM\Column(type: 'uuid', nullable: true)]
-        private ?Uuid $transactionId = null
+        private ?Uuid $transactionId = null,
+
+        #[ORM\Column(type: 'uuid', nullable: true)]
+        private ?Uuid $teamId = null
     ) {
     }
 
@@ -63,7 +66,8 @@ class Payout
         Money $amount,
         Uuid $offeredBy,
         ?string $note,
-        ClockInterface $clock
+        ClockInterface $clock,
+        ?Uuid $teamId = null,
     ): self {
         $amount->assertPositive('A payout');
 
@@ -76,7 +80,8 @@ class Payout
             PayoutStatus::AWAITING_CONFIRMATION,
             $note,
             $offeredBy,
-            $offeredAt
+            $offeredAt,
+            teamId: $teamId,
         );
 
         $payout->domainEvents[] = new PayoutOffered(
@@ -133,6 +138,11 @@ class Payout
     public function userId(): Uuid
     {
         return $this->userId;
+    }
+
+    public function teamId(): ?Uuid
+    {
+        return $this->teamId;
     }
 
     public function amount(): Money

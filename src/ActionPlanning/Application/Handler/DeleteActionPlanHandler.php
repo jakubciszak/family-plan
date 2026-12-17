@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\ActionPlanning\Application\Handler;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventMutation;
 use App\ActionPlanning\Application\Command\DeleteActionPlanCommand;
 use App\ActionPlanning\Application\Service\ActionPlanAccess;
 use App\ActionPlanning\Domain\Repository\ActionPlanRepositoryInterface;
@@ -12,7 +13,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class DeleteActionPlanHandler
 {
-    public function __construct(private ActionPlanRepositoryInterface $plans, private ActionPlanAccess $access)
+    public function __construct(private ActionPlanRepositoryInterface $plans, private ActionPlanAccess $access, private ?WorkflowEventMutation $workflowMutation = null)
     {
     }
 
@@ -22,6 +23,11 @@ final readonly class DeleteActionPlanHandler
         if ($this->plans->isLinked($plan->id())) {
             throw new \DomainException('actionPlans.linkedPlan');
         }
-        $this->plans->remove($plan);
+        $remove = fn () => $this->plans->remove($plan);
+        if ($this->workflowMutation !== null) {
+            $this->workflowMutation->run('action_plan.deleted', $plan->teamId(), [$command->userId], $remove);
+        } else {
+            $remove();
+        }
     }
 }

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Notifications\Communication\Domain;
 
-use App\Notifications\Communication\Domain\Workflow\ScheduledWorkflow;
+use App\Notifications\Communication\Domain\Workflow\EventWorkflow;
 use App\Notifications\Communication\Domain\Workflow\WorkflowDraft;
 use App\Notifications\Communication\Domain\Workflow\WorkflowEventCatalog;
 use PHPUnit\Framework\TestCase;
@@ -17,6 +17,7 @@ final class WorkflowEventCatalogTest extends TestCase
         $events = WorkflowEventCatalog::events();
         self::assertSame($events, array_merge(...array_values($groups)));
         self::assertCount(count($events), array_unique($events));
+        self::assertEqualsCanonicalizing($events, WorkflowEventCatalog::liveEvents());
         foreach (['task_execution.completed', 'task_execution.taken', 'points.awarded', 'allowance.payout_confirmed', 'user.logged_in'] as $required) {
             self::assertContains($required, $events);
         }
@@ -39,7 +40,7 @@ final class WorkflowEventCatalogTest extends TestCase
         self::assertFalse(WorkflowEventCatalog::contains(['user.logged_in']));
     }
 
-    public function testNewEventCanBeSimulatedButNotCompiledForLiveDelivery(): void
+    public function testEventCanBeSimulatedAndCompiledForLiveDelivery(): void
     {
         $draft = WorkflowDraft::parse(['name' => 'Payout workflow', 'graph' => [
             'nodes' => [
@@ -50,7 +51,6 @@ final class WorkflowEventCatalogTest extends TestCase
         ]]);
         $preview = WorkflowDraft::preview($draft, ['active' => true, 'completedToday' => 0, 'streakAtRisk' => false]);
         self::assertSame([['channel' => 'sms', 'message' => 'Payment confirmed.']], $preview['messages']);
-        $this->expectException(\InvalidArgumentException::class);
-        ScheduledWorkflow::compile($draft);
+        self::assertSame(['event' => 'allowance.payout_confirmed', 'definition' => $draft], EventWorkflow::compile($draft));
     }
 }

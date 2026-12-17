@@ -8,7 +8,8 @@ final readonly class RemoveAllowanceRuleCommand
 {
     public function __construct(
         public string $teamId,
-        public string $pointsAccount
+        public string $pointsAccount,
+        public ?string $actorId = null,
     ) {
     }
 }

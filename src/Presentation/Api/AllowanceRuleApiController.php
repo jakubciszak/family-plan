@@ -79,7 +79,8 @@ class AllowanceRuleApiController extends AbstractController
             $request->pointsAccount,
             $request->minimumPoints,
             $request->rateAmount,
-            $request->ratePerPoints
+            $request->ratePerPoints,
+            $this->caller()->value(),
         ));
 
         return $this->json(['message' => 'Rule saved']);
@@ -94,7 +95,7 @@ class AllowanceRuleApiController extends AbstractController
         $teamId = Uuid::fromString((string) $request->query->get('teamId'));
         $this->assertAdmin($teamId);
 
-        $this->commandBus->dispatch(new RemoveAllowanceRuleCommand($teamId->value(), $pointsAccount));
+        $this->commandBus->dispatch(new RemoveAllowanceRuleCommand($teamId->value(), $pointsAccount, $this->caller()->value()));
 
         return $this->json(['message' => 'Rule removed']);
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Allowance\Application\Handler;
 
 use App\Allowance\Application\Command\AdjustGoalCommand;
+use App\Allowance\Application\Service\FinancialWorkflowEvents;
 use App\Allowance\Application\Service\BookingDay;
 use App\Allowance\Application\Service\Goals;
 use App\Allowance\Domain\Repository\SavingsGoalRepositoryInterface;
@@ -21,17 +22,21 @@ final readonly class AdjustGoalHandler
     public function __construct(
         private SavingsGoalRepositoryInterface $goals,
         private MoneyLedger $ledger,
-        private ClockInterface $clock
+        private ClockInterface $clock,
+        private ?FinancialWorkflowEvents $workflowEvents = null,
     ) {
     }
 
     public function __invoke(AdjustGoalCommand $command): void
     {
-        $goal = Goals::open($this->goals, $command->goalId);
+        FinancialWorkflowEvents::atomic($this->workflowEvents, function () use ($command): void {
+            $goal = Goals::open($this->goals, $command->goalId);
 
-        $goal->adjust($command->name, Money::fromMinorUnits($command->target), BookingDay::from($command->wantedBy));
-        $goal->noteProgress($this->ledger->balance($goal->userId(), AccountRef::goal($goal->id())), $this->clock);
+            $goal->adjust($command->name, Money::fromMinorUnits($command->target), BookingDay::from($command->wantedBy));
+            $goal->noteProgress($this->ledger->balance($goal->userId(), AccountRef::goal($goal->id())), $this->clock);
 
-        $this->goals->save($goal);
+            $this->goals->save($goal);
+            $this->workflowEvents?->recordPrivate('savings_goal.updated', $goal->userId());
+        });
     }
 }

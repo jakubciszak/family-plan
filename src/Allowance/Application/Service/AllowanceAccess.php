@@ -51,6 +51,29 @@ final readonly class AllowanceAccess
         return $teamId;
     }
 
+    /** Do not route a legacy payout to an arbitrary group when both parties share several groups. */
+    public function payoutTeamFor(Uuid $caller, Uuid $member, ?Uuid $requested): ?Uuid
+    {
+        if ($requested !== null) {
+            $this->assertTeamAdminFor($caller, $member, $requested);
+            return $requested;
+        }
+
+        $teams = $this->households->teamsSharedWithAdmin($caller, $member);
+        if ($teams === []) {
+            throw new UnauthorizedTeamActionException('Only an admin of their team can offer a payout');
+        }
+
+        return count($teams) === 1 ? $teams[0] : null;
+    }
+
+    public function assertTeamAdminFor(Uuid $caller, Uuid $member, Uuid $team): void
+    {
+        if (!$this->households->isAdminFor($caller, $member, $team)) {
+            throw new UnauthorizedTeamActionException('Only an admin of the issuing team can perform this action');
+        }
+    }
+
     public function assertSelf(Uuid $caller, Uuid $owner): void
     {
         if (!$caller->equals($owner)) {

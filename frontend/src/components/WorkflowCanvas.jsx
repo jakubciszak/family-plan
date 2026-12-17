@@ -267,7 +267,7 @@ function Canvas({ graph, onChange, catalog, tr, disabled, preview }) {
                             <optgroup key={group} label={tr('eventGroups.' + group)}>{events.map(eventOption)}</optgroup>)
                             : catalog.events.map(eventOption)}
                     </select></label>
-                    <p id={eventHelp}>{tr('eventPreviewOnly')}</p>
+                    <p id={eventHelp}>{tr(catalog.liveEvents?.includes(block.value) ? 'eventLiveHelp' : 'eventUnavailable')}</p>
                 </>}
                 {block.kind === 'segment' && <label>{tr('segment')}<select value={block.value} onChange={(e) => changeValue(e.target.value)}>
                     {catalog.segments.map((value) => <option key={value} value={value}>{tr('segments.' + value)}</option>)}

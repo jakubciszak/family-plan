@@ -26,6 +26,7 @@ final readonly class GuardianSmsPolicy
         private UserSettingsRepositoryInterface $settings,
         private ClockInterface $clock,
         #[Autowire('%kernel.secret%')] private string $fingerprintKey,
+        private ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -86,12 +87,29 @@ final readonly class GuardianSmsPolicy
             throw new InvalidArgumentException('A saved recipient phone number is required.');
         }
 
-        return $this->db->executeStatement(
-            'UPDATE guardian_sms_grants SET required=?, phone_fingerprint=? WHERE team_id=? AND guardian_id=? AND child_id=?
-             AND guardian_membership_id=? AND child_membership_id=? AND expires_at>?',
-            [$required, $fingerprint, $team->value(), $guardian->value(), $child->value(), ...$pair, $this->now()],
-            [ParameterType::BOOLEAN, $fingerprint === null ? ParameterType::NULL : ParameterType::STRING]
-        ) === 1;
+        return WorkflowPeopleEvents::during($this->workflowEvents, function () use ($team, $guardian, $child, $required, $fingerprint, $pair): bool {
+            $changed = $this->db->executeStatement(
+                'UPDATE guardian_sms_grants SET required=?, phone_fingerprint=? WHERE team_id=? AND guardian_id=? AND child_id=?
+                 AND guardian_membership_id=? AND child_membership_id=? AND expires_at>?
+                 AND (required IS DISTINCT FROM ? OR phone_fingerprint IS DISTINCT FROM ?)',
+                [$required, $fingerprint, $team->value(), $guardian->value(), $child->value(), ...$pair, $this->now(), $required, $fingerprint],
+                [
+                    0 => ParameterType::BOOLEAN, 1 => $fingerprint === null ? ParameterType::NULL : ParameterType::STRING,
+                    8 => ParameterType::BOOLEAN, 9 => $fingerprint === null ? ParameterType::NULL : ParameterType::STRING,
+                ],
+            ) === 1;
+            if ($changed) {
+                $this->workflowEvents?->forMember('sms.guardian_requirement_changed', $team, $child);
+                return true;
+            }
+
+            // Treat a replay with the existing value as success, but not a grant which expired or disappeared.
+            return $this->db->fetchOne(
+                'SELECT 1 FROM guardian_sms_grants WHERE team_id=? AND guardian_id=? AND child_id=?
+                 AND guardian_membership_id=? AND child_membership_id=? AND expires_at>?',
+                [$team->value(), $guardian->value(), $child->value(), ...$pair, $this->now()],
+            ) !== false;
+        });
     }
 
     public function requires(Uuid $child, ?Uuid $team = null, ?Uuid $guardian = null): bool

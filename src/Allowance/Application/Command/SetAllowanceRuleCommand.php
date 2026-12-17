@@ -11,7 +11,8 @@ final readonly class SetAllowanceRuleCommand
         public string $pointsAccount,
         public int $minimumPoints,
         public int $rateAmount,
-        public int $ratePerPoints
+        public int $ratePerPoints,
+        public ?string $actorId = null,
     ) {
     }
 }

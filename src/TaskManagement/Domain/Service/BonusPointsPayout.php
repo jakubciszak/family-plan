@@ -44,7 +44,8 @@ final readonly class BonusPointsPayout implements BonusSettlementInterface
                         sprintf('Bonus: %s', $rule->name()),
                         $rule->id(),
                         (string) $periodKey,
-                        $this->bookedOn($userId, $day)
+                        $this->bookedOn($userId, $day),
+                        $rule->teamId(),
                     );
                 }
             }

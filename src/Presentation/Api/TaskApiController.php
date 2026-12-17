@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventMutation;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TaskManagement\Application\Command\ApproveTaskCommand;
 use App\TaskManagement\Application\Command\AssignTaskCommand;
@@ -37,7 +38,8 @@ class TaskApiController extends AbstractController
         private readonly MessageBusInterface $queryBus,
         private readonly UserRepositoryInterface $userRepository,
         private readonly TaskRepositoryInterface $taskRepository,
-        private readonly TeamMembershipRepositoryInterface $memberships
+        private readonly TeamMembershipRepositoryInterface $memberships,
+        private readonly ?WorkflowEventMutation $workflowMutation = null,
     ) {
     }
 
@@ -180,7 +182,13 @@ class TaskApiController extends AbstractController
         );
 
         try {
-            $this->commandBus->dispatch($command);
+            $create = fn () => $this->commandBus->dispatch($command);
+            $actor = $this->workflowMutation === null ? null : $this->currentUserId();
+            if ($actor === $command->createdBy && $command->teamId !== null && Uuid::isValid($command->teamId)) {
+                $this->workflowMutation->run('task.created', Uuid::fromString($command->teamId), [Uuid::fromString($actor)], $create);
+            } else {
+                $create();
+            }
         } catch (\App\TaskManagement\Domain\Exception\TaskCreationNotAllowedException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_FORBIDDEN);
         } catch (\InvalidArgumentException $e) {
@@ -486,8 +494,16 @@ class TaskApiController extends AbstractController
             throw new UnauthorizedTaskActionException('Only the assignee or a team admin can unassign a task');
         }
 
-        $task->unassign();
-        $this->taskRepository->save($task);
+        $previousAssignee = $task->assignedUserId();
+        $save = function () use ($task): void {
+            $task->unassign();
+            $this->taskRepository->save($task);
+        };
+        if ($this->workflowMutation !== null && $previousAssignee !== null) {
+            $this->workflowMutation->run('task.unassigned', $teamId, [$previousAssignee], $save);
+        } else {
+            $save();
+        }
 
         return $this->json($this->serializeTask(
             $this->queryBus->dispatch(new FindTaskByIdQuery($id))->last(HandledStamp::class)->getResult()

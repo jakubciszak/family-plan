@@ -28,7 +28,8 @@ final readonly class TaskApprovalPointsAwardStrategy implements PointsAwardStrat
             EntrySource::TASK_EXECUTION,
             sprintf('Task approved: %s', $task->name()->value()),
             $task->id(),
-            'task'
+            'task',
+            issuingTeam: $task->teamId(),
         );
     }
 }

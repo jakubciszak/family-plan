@@ -135,14 +135,16 @@ class AllowanceWalletApiController extends AbstractController
     {
         $caller = $this->caller();
         $member = Uuid::fromString($request->userId);
-        $this->access->adminTeamFor($caller, $member);
+        $requestedTeam = $request->teamId === null ? null : Uuid::fromString($request->teamId);
+        $team = $this->access->payoutTeamFor($caller, $member, $requestedTeam);
 
         $this->commandBus->dispatch(new OfferPayoutCommand(
             Uuid::generate()->value(),
             $member->value(),
             $request->amount,
             $caller->value(),
-            $request->note
+            $request->note,
+            $team?->value(),
         ));
 
         return $this->json($this->visibleWallet($member), Response::HTTP_CREATED);
@@ -172,7 +174,11 @@ class AllowanceWalletApiController extends AbstractController
             throw new \DomainException('No such payout');
         }
 
-        $this->access->adminTeamFor($this->caller(), $payout->userId());
+        if ($payout->teamId() === null) {
+            $this->access->adminTeamFor($this->caller(), $payout->userId());
+        } else {
+            $this->access->assertTeamAdminFor($this->caller(), $payout->userId(), $payout->teamId());
+        }
 
         $this->commandBus->dispatch(new CancelPayoutCommand($id));
 

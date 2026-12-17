@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TeamManagement\Application\Handler;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Notifications\Application\Service\NotificationFacade;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Application\Command\InviteToTeamCommand;
@@ -28,7 +29,8 @@ final class InviteToTeamHandler
         private readonly TeamInvitationRepositoryInterface $invitationRepository,
         private readonly UserRepositoryInterface $userRepository,
         private readonly NotificationFacade $notificationFacade,
-        private readonly InvitationLinkGenerator $invitationLink
+        private readonly InvitationLinkGenerator $invitationLink,
+        private readonly ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -58,7 +60,11 @@ final class InviteToTeamHandler
             $invitedBy
         );
         
-        $this->invitationRepository->save($invitation);
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($invitation, $teamId, $invitedBy): void {
+            $this->invitationRepository->save($invitation);
+            // The invitee is not necessarily a member (or even a user); never send to that address from workflows.
+            $this->workflowEvents?->forMember('team.member_invited', $teamId, $invitedBy);
+        });
         
         // Send notification
         $this->sendInvitationNotification($invitation, $team->name()->value());

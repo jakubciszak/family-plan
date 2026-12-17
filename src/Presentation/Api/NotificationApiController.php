@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Notifications\Communication\Application\Service\NotificationPreferences;
 use App\Notifications\Domain\Entity\InAppNotification;
 use App\Notifications\Domain\Port\PushRetractionInterface;
@@ -33,7 +34,8 @@ class NotificationApiController extends AbstractController
         private readonly UserRepositoryInterface $userRepository,
         private readonly ClockInterface $clock,
         private readonly NotificationPreferences $preferences,
-        private readonly PushRetractionInterface $retraction
+        private readonly PushRetractionInterface $retraction,
+        private readonly ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -65,16 +67,27 @@ class NotificationApiController extends AbstractController
     public function read(string $id): JsonResponse
     {
         $userId = $this->callerId();
-        $notification = Uuid::isValid($id) ? $this->notifications->findById(Uuid::fromString($id)) : null;
+        $read = WorkflowPeopleEvents::during($this->workflowEvents, function () use ($id, $userId): ?array {
+            $this->workflowEvents?->lockNotificationReader($userId);
+            $notification = Uuid::isValid($id) ? $this->notifications->findById(Uuid::fromString($id)) : null;
+            if ($notification === null || !$notification->belongsTo($userId)) {
+                return null;
+            }
 
-        if ($notification === null || !$notification->belongsTo($userId)) {
+            $now = $this->clock->now();
+            $wasNews = $notification->isActive($now);
+            if (!$notification->isRead()) {
+                $notification->markAsRead($now);
+                $this->notifications->save($notification);
+                $this->workflowEvents?->forSelf('notification.read', $userId);
+            }
+
+            return [$notification, $wasNews];
+        });
+        if ($read === null) {
             return $this->json(['error' => 'Notification not found'], Response::HTTP_NOT_FOUND);
         }
-
-        $now = $this->clock->now();
-        $wasNews = $notification->isActive($now);
-        $notification->markAsRead($now);
-        $this->notifications->save($notification);
+        [$notification, $wasNews] = $read;
 
         if ($wasNews) {
             $this->retraction->retract([$userId], [$notification->pushTag()]);
@@ -99,30 +112,38 @@ class NotificationApiController extends AbstractController
 
         // Read here, so the tray of the phone may drop them too. Only news still has its entry there: an older
         // notification on the same topic was replaced by the newer one, which may still be unread.
-        $tags = [];
+        [$marked, $tags] = WorkflowPeopleEvents::during($this->workflowEvents, function () use ($ids, $userId, $now): array {
+            $this->workflowEvents?->lockNotificationReader($userId);
+            $tags = [];
 
-        if ($ids === null) {
-            $tags = array_map(static fn (InAppNotification $notification): string => $notification->pushTag(), $this->notifications->unreadFor($userId, self::MAX_LIMIT));
-            $marked = $this->notifications->markAllAsRead($userId, $now);
-        } else {
-            $marked = 0;
+            if ($ids === null) {
+                $tags = array_map(static fn (InAppNotification $notification): string => $notification->pushTag(), $this->notifications->unreadFor($userId, self::MAX_LIMIT));
+                $marked = $this->notifications->markAllAsRead($userId, $now);
+            } else {
+                $marked = 0;
 
-            foreach (array_slice(array_unique(array_filter($ids, 'is_string')), 0, self::MAX_LIMIT) as $id) {
-                $notification = Uuid::isValid($id) ? $this->notifications->findById(Uuid::fromString($id)) : null;
+                foreach (array_slice(array_unique(array_filter($ids, 'is_string')), 0, self::MAX_LIMIT) as $id) {
+                    $notification = Uuid::isValid($id) ? $this->notifications->findById(Uuid::fromString($id)) : null;
 
-                if ($notification === null || !$notification->belongsTo($userId) || $notification->isRead()) {
-                    continue;
+                    if ($notification === null || !$notification->belongsTo($userId) || $notification->isRead()) {
+                        continue;
+                    }
+
+                    if ($notification->isActive($now)) {
+                        $tags[] = $notification->pushTag();
+                    }
+
+                    $notification->markAsRead($now);
+                    $this->notifications->save($notification);
+                    $marked++;
                 }
-
-                if ($notification->isActive($now)) {
-                    $tags[] = $notification->pushTag();
-                }
-
-                $notification->markAsRead($now);
-                $this->notifications->save($notification);
-                $marked++;
             }
-        }
+
+            if ($marked > 0) {
+                $this->workflowEvents?->forSelf('notification.read', $userId);
+            }
+            return [$marked, $tags];
+        });
 
         if ($tags !== []) {
             $this->retraction->retract([$userId], $tags);

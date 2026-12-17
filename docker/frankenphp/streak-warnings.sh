@@ -22,7 +22,14 @@ while :; do
         target=$(next_streak_warning)
     fi
 
+    php /app/bin/console app:event-workflows:run --no-interaction || \
+        echo "Event workflow check reported an error"
+    now=$(date +%s)
     delay=$((target - now))
+    next_minute=$((60 - (now % 60)))
+    if [ "${next_minute}" -lt "${delay}" ]; then
+        delay=${next_minute}
+    fi
     case "${SMS_REMINDERS_ENABLED:-0}" in
         1|true|yes|on)
             php /app/bin/console app:sms-reminders:run --no-interaction || \

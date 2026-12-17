@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace App\Notifications\Communication\Infrastructure\Persistence;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Shared\Domain\ValueObject\Uuid;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 
 final readonly class SmsReminderStore
 {
-    public function __construct(private Connection $db)
+    public function __construct(private Connection $db, private ?WorkflowPeopleEvents $workflowEvents = null)
     {
     }
 
@@ -26,12 +27,19 @@ final readonly class SmsReminderStore
 
     public function save(Uuid $team, Uuid $owner, string $event, string $time, bool $enabled, string $message): void
     {
-        $this->db->executeStatement(
-            'INSERT INTO sms_reminder_rules (team_id, owner_id, event, send_at, enabled, message) VALUES (?, ?, ?, ?, ?, ?)
-             ON CONFLICT (team_id, event) DO UPDATE SET owner_id = EXCLUDED.owner_id, send_at = EXCLUDED.send_at, enabled = EXCLUDED.enabled, message = EXCLUDED.message',
-            [$team->value(), $owner->value(), $event, $time, $enabled, $message],
-            [ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::BOOLEAN, ParameterType::STRING],
-        );
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($team, $owner, $event, $time, $enabled, $message): void {
+            $changed = $this->db->executeStatement(
+                'INSERT INTO sms_reminder_rules (team_id, owner_id, event, send_at, enabled, message) VALUES (?, ?, ?, ?, ?, ?)
+                 ON CONFLICT (team_id, event) DO UPDATE SET owner_id=EXCLUDED.owner_id, send_at=EXCLUDED.send_at, enabled=EXCLUDED.enabled, message=EXCLUDED.message
+                 WHERE sms_reminder_rules.owner_id <> EXCLUDED.owner_id OR sms_reminder_rules.send_at <> EXCLUDED.send_at
+                    OR sms_reminder_rules.enabled <> EXCLUDED.enabled OR sms_reminder_rules.message <> EXCLUDED.message',
+                [$team->value(), $owner->value(), $event, $time, $enabled, $message],
+                [ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::STRING, ParameterType::BOOLEAN, ParameterType::STRING],
+            );
+            if ($changed === 1) {
+                $this->workflowEvents?->forMember('sms.reminder_changed', $team, $owner);
+            }
+        });
     }
 
     public function claim(Uuid $team, Uuid $user, string $event, string $day): bool

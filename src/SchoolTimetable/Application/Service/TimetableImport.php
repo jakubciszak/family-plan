@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\SchoolTimetable\Application\Service;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventMutation;
 use App\DayPlanning\Application\Service\DayPlanningService;
 use App\DayPlanning\Domain\Exception\PlanningException;
 use App\SchoolTimetable\Domain\Entity\ImportedLesson;
@@ -24,6 +25,7 @@ final readonly class TimetableImport
         private TimetableProviderInterface $provider,
         private DayPlanningService $planning,
         private string $timeZone = 'Europe/Warsaw',
+        private ?WorkflowEventMutation $workflowMutation = null,
     ) {
     }
 
@@ -100,8 +102,15 @@ final readonly class TimetableImport
             }
         }
 
-        $account->noteImport(new \DateTimeImmutable());
-        $this->accounts->save($account);
+        $save = function () use ($account): void {
+            $account->noteImport(new \DateTimeImmutable());
+            $this->accounts->save($account);
+        };
+        if ($this->workflowMutation !== null && ($counts['added'] + $counts['updated'] + $counts['removed']) > 0) {
+            $this->workflowMutation->run('school_timetable.imported', $team, [$caller], $save);
+        } else {
+            $save();
+        }
 
         return ['weekStart' => $week, 'weekEnd' => ImportWeek::end($week), ...$counts, 'skipped' => $skipped, 'account' => $account->describe()];
     }

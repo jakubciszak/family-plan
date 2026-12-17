@@ -21,7 +21,8 @@ final readonly class NotificationPreferences
     public function __construct(
         private UserSettingsRepositoryInterface $settings,
         private NotificationPolicyProvider $policies,
-        private TeamMates $teamMates
+        private TeamMates $teamMates,
+        private ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -52,11 +53,19 @@ final readonly class NotificationPreferences
      */
     public function change(Uuid $userId, array $changes): void
     {
-        $choices = $this->choicesOf($userId)->with($changes);
+        $current = $this->choicesOf($userId);
+        $choices = $current->with($changes);
         $settings = $this->settings->findByUserId($userId) ?? UserSettings::create($userId);
+        $changed = array_filter(NotificationEvent::userChoices(),
+            static fn (NotificationEvent $event): bool => $current->wants($event) !== $choices->wants($event));
 
-        $settings->updatePreference(UserPreference::create(PreferenceType::notificationEvents(), $choices->toOptions()));
-        $this->settings->save($settings);
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($settings, $choices, $changed, $userId): void {
+            $settings->updatePreference(UserPreference::create(PreferenceType::notificationEvents(), $choices->toOptions()));
+            $this->settings->save($settings);
+            if ($changed !== []) {
+                $this->workflowEvents?->forSelf('notification.preferences_changed', $userId);
+            }
+        });
     }
 
     private function choicesOf(Uuid $userId): EventChoices

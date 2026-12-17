@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TeamManagement\Application\Handler;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Application\Command\AcceptInvitationCommand;
 use App\TeamManagement\Domain\Exception\InvitationNotFoundException;
@@ -19,7 +20,8 @@ final class AcceptInvitationHandler
     public function __construct(
         private readonly TeamInvitationRepositoryInterface $invitationRepository,
         private readonly TeamMembershipRepositoryInterface $memberships,
-        private readonly UserRepositoryInterface $userRepository
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -44,14 +46,14 @@ final class AcceptInvitationHandler
             );
         }
 
-        // Accept invitation (this validates it's pending and not expired)
-        $invitation->accept();
-        $this->invitationRepository->save($invitation);
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($invitation, $userId): void {
+            $invitation->accept();
+            $this->invitationRepository->save($invitation);
 
-        if ($this->memberships->find($invitation->teamId(), $userId) !== null) {
-            return;
-        }
-
-        $this->memberships->join($invitation->teamId(), $userId, $invitation->role());
+            if ($this->memberships->find($invitation->teamId(), $userId) === null) {
+                $this->memberships->join($invitation->teamId(), $userId, $invitation->role());
+            }
+            $this->workflowEvents?->forMember('team.invitation_accepted', $invitation->teamId(), $userId);
+        });
     }
 }

@@ -2,6 +2,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Rea
 
 import apiClient, {
   ApiError,
+  reportLogout,
   requestTokens,
   setSessionLostHandler,
   type AuthenticatedUser,
@@ -33,6 +34,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // While still signed in: the phone stops receiving this account's notifications, and its tray is cleared.
     await unregisterFromPush().catch(() => undefined);
     await clearDeviceNotifications().catch(() => undefined);
+    await reportLogout().catch(() => undefined);
     await clearTokens();
     setUser(null);
     setAdministersTeam(false);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TaskManagement\Application\StatusChangeRule\Handler;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TaskManagement\Application\StatusChangeRule\Command\CreateStatusChangeRuleCommand;
 use App\TaskManagement\Domain\Entity\StatusChangeRule;
@@ -16,7 +17,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class CreateStatusChangeRuleHandler
 {
     public function __construct(
-        private StatusChangeRuleRepositoryInterface $repository
+        private StatusChangeRuleRepositoryInterface $repository,
+        private ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -36,6 +38,9 @@ final readonly class CreateStatusChangeRuleHandler
             $config
         );
 
-        $this->repository->save($rule);
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($rule): void {
+            $this->repository->save($rule);
+            $this->workflowEvents?->forActor('status_rule.created', $rule->teamId());
+        });
     }
 }

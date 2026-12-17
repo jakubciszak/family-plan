@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Notifications\Communication\Domain\Workflow\WorkflowDraft;
 use App\Notifications\Communication\Domain\Workflow\WorkflowEventCatalog;
 use App\Notifications\Communication\Infrastructure\Persistence\WorkflowDraftStore;
@@ -29,6 +30,7 @@ final class CommunicationWorkflowApiController extends AbstractController
         private readonly WorkflowDraftStore $drafts,
         private readonly WorkflowPublicationStore $publications,
         private readonly ClockInterface $clock,
+        private readonly ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -38,6 +40,7 @@ final class CommunicationWorkflowApiController extends AbstractController
         $team = $this->verifiedTeam($teamId, $actor);
         return $this->privateJson(['drafts' => $this->drafts->all($team), 'publications' => $this->publications->all($team), 'catalog' => [
             'events' => WorkflowEventCatalog::events(), 'eventGroups' => WorkflowEventCatalog::groups(),
+            'liveEvents' => WorkflowEventCatalog::liveEvents(),
             'segments' => WorkflowDraft::SEGMENTS,
         ]]);
     }
@@ -100,7 +103,15 @@ final class CommunicationWorkflowApiController extends AbstractController
             if (!is_int($revision) || $revision < 1) {
                 throw new \InvalidArgumentException();
             }
-            $published = $this->publications->publish($team, $id, $actor->id(), $revision, $this->clock->now());
+            $published = WorkflowPeopleEvents::during($this->workflowEvents, function () use ($team, $id, $actor, $revision): ?array {
+                $this->workflowEvents?->lockWorkflowDraft($team, $id);
+                $previous = $this->publications->all($team)[$id->value()] ?? null;
+                $result = $this->publications->publish($team, $id, $actor->id(), $revision, $this->clock->now());
+                if ($result !== null && ($previous['generation'] ?? null) !== $result['generation']) {
+                    $this->workflowEvents?->forMember('workflow.published', $team, $actor->id(), $id);
+                }
+                return $result;
+            });
         } catch (UniqueConstraintViolationException) {
             return $this->privateJson(['error' => 'live_segment_in_use'], 409);
         } catch (\InvalidArgumentException) {
@@ -120,7 +131,15 @@ final class CommunicationWorkflowApiController extends AbstractController
             if (!is_string($generation)) {
                 throw new \InvalidArgumentException();
             }
-            $paused = $this->publications->pause($team, $id, Uuid::fromString($generation), $this->clock->now());
+            $paused = WorkflowPeopleEvents::during($this->workflowEvents, function () use ($team, $id, $actor, $generation): ?array {
+                $this->workflowEvents?->lockWorkflowDraft($team, $id);
+                $previous = $this->publications->all($team)[$id->value()] ?? null;
+                $result = $this->publications->pause($team, $id, Uuid::fromString($generation), $this->clock->now());
+                if ($result !== null && ($previous['active'] ?? false)) {
+                    $this->workflowEvents?->forMember('workflow.paused', $team, $actor->id(), $id);
+                }
+                return $result;
+            });
         } catch (\InvalidArgumentException) {
             return $this->privateJson(['error' => 'invalid_publication'], 422);
         }

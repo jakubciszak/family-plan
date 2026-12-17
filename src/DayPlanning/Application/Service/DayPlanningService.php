@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DayPlanning\Application\Service;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventOutbox;
 use App\DayPlanning\Domain\Entity\CalendarEvent;
 use App\DayPlanning\Domain\Event\EventChanged;
 use App\DayPlanning\Domain\Exception\PlanningException;
@@ -15,7 +16,7 @@ use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 final readonly class DayPlanningService
 {
-    public function __construct(private CalendarEventRepositoryInterface $events, private CalendarTagRepositoryInterface $tags, private PlanningAccess $access, private OccurrenceExpander $expander, private ConflictDetector $conflicts, private ConflictConfirmation $confirmation, private EventDispatcherInterface $dispatcher)
+    public function __construct(private CalendarEventRepositoryInterface $events, private CalendarTagRepositoryInterface $tags, private PlanningAccess $access, private OccurrenceExpander $expander, private ConflictDetector $conflicts, private ConflictConfirmation $confirmation, private EventDispatcherInterface $dispatcher, private ?WorkflowEventOutbox $workflowOutbox = null)
     {
     }
 
@@ -37,6 +38,7 @@ final readonly class DayPlanningService
             $this->validate($candidate, $caller);
             $this->checkConflicts($candidate, $caller, $data['conflictConfirmation'] ?? null, creating: true);
             $this->events->save($candidate);
+            $this->record('calendar_event.created', $candidate, $caller);
             $result = $candidate->describe() + ['conflictCoverage' => $this->conflicts->coverage($candidate)];
             if ($idempotencyKey !== null) {
                 $this->events->rememberResult($caller->value(), $idempotencyKey, $hash, $result);
@@ -55,12 +57,12 @@ final readonly class DayPlanningService
 
     public function update(Uuid $caller, Uuid $id, int $version, array $data): array
     {
-        return $this->mutate($caller, $id, $version, $data, static fn (CalendarEvent $event) => $event->revise($data), 'updated');
+        return $this->mutate($caller, $id, $version, $data, static fn (CalendarEvent $event) => $event->revise($data), 'updated', 'calendar_event.updated');
     }
 
     public function cancel(Uuid $caller, Uuid $id, int $version): void
     {
-        $this->mutate($caller, $id, $version, [], static fn (CalendarEvent $event) => $event->cancel(), 'cancelled', checkConflicts: false);
+        $this->mutate($caller, $id, $version, [], static fn (CalendarEvent $event) => $event->cancel(), 'cancelled', 'calendar_event.cancelled', checkConflicts: false);
     }
 
     public function exception(Uuid $caller, Uuid $id, int $version, string $key, array $data): array
@@ -73,7 +75,7 @@ final readonly class DayPlanningService
                 throw PlanningException::invalid('A series can contain at most 500 exceptions.');
             }
             $event->setException($key, $data);
-        }, ($data['cancelled'] ?? false) === true ? 'occurrence_cancelled' : 'updated', $key);
+        }, ($data['cancelled'] ?? false) === true ? 'occurrence_cancelled' : 'updated', 'calendar_event.occurrence_changed', $key);
     }
 
     public function restore(Uuid $caller, Uuid $id, int $version, string $key, array $data = []): array
@@ -83,13 +85,13 @@ final readonly class DayPlanningService
                 throw PlanningException::notFound();
             }
             $event->restoreException($key);
-        }, 'updated', $key);
+        }, 'updated', 'calendar_event.occurrence_restored', $key);
     }
 
-    private function mutate(Uuid $caller, Uuid $id, int $version, array $data, callable $mutation, string $type, ?string $key = null, bool $checkConflicts = true): array
+    private function mutate(Uuid $caller, Uuid $id, int $version, array $data, callable $mutation, string $type, string $code, ?string $key = null, bool $checkConflicts = true): array
     {
         $notification = null;
-        $result = $this->events->transactional(function () use ($caller, $id, $version, $data, $mutation, $type, $key, $checkConflicts, &$notification): array {
+        $result = $this->events->transactional(function () use ($caller, $id, $version, $data, $mutation, $type, $code, $key, $checkConflicts, &$notification): array {
             $event = $this->owned($caller, $id);
             if ($event->version() !== $version) {
                 throw new PlanningException('version_conflict', 412);
@@ -103,8 +105,13 @@ final readonly class DayPlanningService
                 $this->checkConflicts($candidate, $caller, $data['conflictConfirmation'] ?? null, $key);
             }
             $before = $key === null ? $event->allParticipantIds() : array_keys($event->participantsFor($key));
+            $previous = self::workflowState($event);
+            $wasShared = self::isShared($event, $key);
             $mutation($event);
             $this->events->save($event);
+            if ($wasShared && ($type === 'cancelled' || self::workflowState($event) !== $previous)) {
+                $this->record($code, $event, $caller, $key);
+            }
             $notification = new EventChanged($id->value(), $caller->value(), $before, in_array($type, ['cancelled', 'occurrence_cancelled'], true) ? [] : ($key === null ? $event->allParticipantIds() : array_keys($event->participantsFor($key))), $type, $event->version(), $key);
             return $event->describe() + ['conflictCoverage' => $this->conflicts->coverage($event, $key)];
         });
@@ -144,8 +151,12 @@ final readonly class DayPlanningService
             if ($status === 'INCLUDED') {
                 $this->checkConflicts($candidate, $caller, $data['conflictConfirmation'] ?? null, $key);
             }
+            $previous = self::workflowState($event);
             $event->participate($caller->value(), $status, $key);
             $this->events->save($event);
+            if (self::workflowState($event) !== $previous) {
+                $this->record('calendar_event.participation_changed', $event, $caller, $key);
+            }
             $notification = new EventChanged($id->value(), $caller->value(), $event->allParticipantIds(), $event->allParticipantIds(), 'participation', $event->version(), $key);
             return ['status' => $status, 'occurrenceKey' => $key];
         });
@@ -204,6 +215,30 @@ final readonly class DayPlanningService
         if ($conflicts !== [] && !$this->confirmation->valid($token, $caller->value(), $definition, $conflicts)) {
             throw new PlanningException('planning_conflict', 409, ['conflicts' => $conflicts, 'confirmationToken' => $this->confirmation->issue($caller->value(), $definition, $conflicts), 'conflictCoverage' => $this->conflicts->coverage($candidate, $key)]);
         }
+    }
+
+    private function record(string $code, CalendarEvent $event, Uuid $caller, ?string $key = null): void
+    {
+        $team = $event->teamId();
+        // Private and personal calendar activity is never exposed to group automation.
+        if ($team !== null && self::isShared($event, $key)) {
+            $this->workflowOutbox?->record($code, $team, $caller);
+        }
+    }
+
+    private static function isShared(CalendarEvent $event, ?string $key): bool
+    {
+        $visibility = $event->exceptions()[$key ?? '']['changes']['visibility'] ?? $event->definition()['visibility'];
+
+        return $visibility === 'TEAM';
+    }
+
+    private static function workflowState(CalendarEvent $event): array
+    {
+        $state = $event->confirmationState();
+        unset($state['version']);
+
+        return $state;
     }
 
     private function notify(?EventChanged $notification): void

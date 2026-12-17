@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DayPlanning\Application\Service;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventMutation;
 use App\DayPlanning\Domain\Entity\CalendarTag;
 use App\DayPlanning\Domain\Exception\PlanningException;
 use App\DayPlanning\Domain\Repository\CalendarTagRepositoryInterface;
@@ -11,7 +12,7 @@ use App\Shared\Domain\ValueObject\Uuid;
 
 final readonly class CalendarTags
 {
-    public function __construct(private CalendarTagRepositoryInterface $tags, private PlanningAccess $access)
+    public function __construct(private CalendarTagRepositoryInterface $tags, private PlanningAccess $access, private ?WorkflowEventMutation $workflowMutation = null)
     {
     }
 
@@ -25,15 +26,18 @@ final readonly class CalendarTags
     {
         $tag = CalendarTag::create(Uuid::generate(), $caller, $data);
         $this->assertManage($tag, $caller);
-        $this->tags->save($tag);
+        $this->save('calendar_tag.created', $tag, $caller);
         return $tag->describe() + ['canEdit' => true];
     }
 
     public function update(Uuid $caller, Uuid $id, array $data): array
     {
         $tag = $this->owned($caller, $id);
+        $before = $tag->describe();
         $tag->revise($data);
-        $this->tags->save($tag);
+        if ($tag->describe() !== $before) {
+            $this->save('calendar_tag.updated', $tag, $caller);
+        }
         return $tag->describe() + ['canEdit' => true];
     }
 
@@ -41,7 +45,17 @@ final readonly class CalendarTags
     {
         $tag = $this->owned($caller, $id);
         $tag->archive();
-        $this->tags->save($tag);
+        $this->save('calendar_tag.archived', $tag, $caller);
+    }
+
+    private function save(string $code, CalendarTag $tag, Uuid $caller): void
+    {
+        $save = fn () => $this->tags->save($tag);
+        if ($this->workflowMutation !== null) {
+            $this->workflowMutation->run($code, $tag->teamId(), [$caller], $save);
+        } else {
+            $save();
+        }
     }
 
     private function owned(Uuid $caller, Uuid $id): CalendarTag

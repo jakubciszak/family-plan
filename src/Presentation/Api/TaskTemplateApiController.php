@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventMutation;
 use App\Party\Application\Service\PartyResponsibilities;
 use App\Party\Domain\ValueObject\ResponsibilityType;
 use App\Presentation\Api\Dto\TaskType\CreateTaskTypeRequest;
@@ -38,7 +39,8 @@ class TaskTemplateApiController extends AbstractController
         private readonly TaskTypePool $pool,
         private readonly PartyResponsibilities $responsibilities,
         private readonly \App\ActionPlanning\Application\Service\ActionPlanAccess $actionPlans,
-        private readonly UserRepositoryInterface $userRepository
+        private readonly UserRepositoryInterface $userRepository,
+        private readonly ?WorkflowEventMutation $workflowMutation = null,
     ) {
     }
 
@@ -96,7 +98,7 @@ class TaskTemplateApiController extends AbstractController
         $planId = $request->actionPlanId === null ? null : Uuid::fromString($request->actionPlanId);
         $this->actionPlans->forTaskType($planId, $template->teamId());
         $template->attachActionPlan($planId);
-        $this->taskTemplateRepository->save($template);
+        $this->saveTemplate('task_template.created', $template);
 
         return $this->json($this->serialize($template), Response::HTTP_CREATED);
     }
@@ -110,6 +112,7 @@ class TaskTemplateApiController extends AbstractController
     public function update(string $id, #[MapRequestPayload] UpdateTaskTypeRequest $request, \Symfony\Component\HttpFoundation\Request $httpRequest): JsonResponse
     {
         $template = $this->ownedTemplate($id);
+        $previous = self::workflowState($template);
 
         try {
             $limit = ExecutionLimit::fromArray($request->executionLimit);
@@ -133,7 +136,11 @@ class TaskTemplateApiController extends AbstractController
             $this->actionPlans->forTaskType($planId, $template->teamId());
             $template->attachActionPlan($planId);
         }
-        $this->taskTemplateRepository->save($template);
+        if (self::workflowState($template) !== $previous) {
+            $this->saveTemplate('task_template.updated', $template);
+        } else {
+            $this->taskTemplateRepository->save($template);
+        }
 
         return $this->json($this->serialize($template));
     }
@@ -160,7 +167,12 @@ class TaskTemplateApiController extends AbstractController
     public function delete(string $id): JsonResponse
     {
         $template = $this->ownedTemplate($id);
-        $this->taskTemplateRepository->delete($template);
+        $remove = fn () => $this->taskTemplateRepository->delete($template);
+        if ($this->workflowMutation !== null) {
+            $this->workflowMutation->run('task_template.deleted', $template->teamId(), [$this->callerId()], $remove);
+        } else {
+            $remove();
+        }
 
         return $this->json(null, Response::HTTP_NO_CONTENT);
     }
@@ -169,10 +181,31 @@ class TaskTemplateApiController extends AbstractController
     {
         $template = $this->ownedTemplate($id);
 
-        $active ? $template->activate() : $template->deactivate();
-        $this->taskTemplateRepository->save($template);
+        if ($template->isActive() !== $active) {
+            $active ? $template->activate() : $template->deactivate();
+            $this->saveTemplate($active ? 'task_template.activated' : 'task_template.deactivated', $template);
+        }
 
         return $this->json($this->serialize($template));
+    }
+
+    private static function workflowState(TaskTemplate $template): array
+    {
+        return [
+            $template->name()->value(), $template->description(), $template->points()->value(),
+            $template->frequency()->value, $template->scheduleConfig()->toArray(),
+            $template->executionLimit()->toArray(), $template->actionPlanId()?->value(),
+        ];
+    }
+
+    private function saveTemplate(string $code, TaskTemplate $template): void
+    {
+        $save = fn () => $this->taskTemplateRepository->save($template);
+        if ($this->workflowMutation !== null) {
+            $this->workflowMutation->run($code, $template->teamId(), [$this->callerId()], $save);
+        } else {
+            $save();
+        }
     }
 
     private function ownedTemplate(string $id): TaskTemplate

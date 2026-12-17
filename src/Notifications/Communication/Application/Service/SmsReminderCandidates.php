@@ -58,6 +58,20 @@ final readonly class SmsReminderCandidates
         };
     }
 
+    public function completedToday(Uuid $team, Uuid $user, DateTimeImmutable $today): bool
+    {
+        foreach ($this->executions->findByAssignedUser($user) as $execution) {
+            $template = $execution->taskTemplateId();
+            if ($template !== null && $this->templates->findById($template)?->teamId()?->equals($team)
+                && in_array($execution->status(), [ExecutionStatus::COMPLETED, ExecutionStatus::APPROVED], true)
+                && $execution->earnedOn()->format('Y-m-d') === $today->format('Y-m-d')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function hasAvailableTask(Uuid $team, Uuid $user, DateTimeImmutable $today): bool
     {
         if (!$this->responsibilities->partyMay($user, ResponsibilityType::takeTask(), $team)) {

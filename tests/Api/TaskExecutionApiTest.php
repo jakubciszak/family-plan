@@ -1148,6 +1148,40 @@ class TaskExecutionApiTest extends ApiTestCase
         $this->assertSame([], $this->getJson('/api/notifications')['notifications']);
     }
 
+    public function testWorkflowUsesExactTaskTeamAndOnlyRecordsACompletionOnce(): void
+    {
+        $context = $this->teamWithMember();
+        $otherTeam = $this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Inna rodzina']), 201)['id'];
+        $member = $context['member'];
+        static::getContainer()->get(\App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface::class)->join(
+            Uuid::fromString($otherTeam),
+            $member->id(),
+            \App\TeamManagement\Domain\ValueObject\TeamRole::member(),
+        );
+        $db = static::getContainer()->get('doctrine.dbal.default_connection');
+        $pub = fn (string $team, string $event): string => WorkflowEventFixture::publish($db, $team, $context['admin']->id(), $event);
+        $taken = $pub($context['teamId'], 'task_execution.taken');
+        $foreign = $pub($otherTeam, 'task_execution.taken');
+        $completed = $pub($context['teamId'], 'task_execution.completed');
+        $booked = $pub($context['teamId'], 'task_execution.booked');
+        $type = $this->defineType($context['teamId'], ['type' => 'unlimited']);
+
+        $this->loginAs($member);
+        $id = $this->assertJsonResponse($this->postJson("/api/task-templates/{$type['id']}/take", []), 201)['id'];
+        $this->assertJsonResponse($this->postJson("/api/task-executions/{$id}/complete", []));
+        $this->assertJsonResponse($this->postJson("/api/task-executions/{$id}/complete", []));
+
+        $this->loginAs($context['admin']);
+        $this->assertJsonResponse($this->postJson("/api/task-templates/{$type['id']}/book", ['userId' => $member->id()->value()]), 201);
+
+        $db = static::getContainer()->get('doctrine.dbal.default_connection');
+        $expected = [$member->id()->value()];
+        self::assertSame($expected, WorkflowEventFixture::recipients($db, $taken));
+        self::assertSame($expected, WorkflowEventFixture::recipients($db, $completed), 'Repeat and admin bookkeeping are not new submissions');
+        self::assertSame($expected, WorkflowEventFixture::recipients($db, $booked));
+        self::assertSame([], WorkflowEventFixture::recipients($db, $foreign), 'Shared membership must not cross team boundaries');
+    }
+
     private function teamWithMember(): array
     {
         $admin = $this->currentUser;

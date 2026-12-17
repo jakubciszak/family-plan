@@ -9,7 +9,7 @@ use App\Shared\Domain\ValueObject\Uuid;
 
 interface PayoutRepositoryInterface
 {
-    public function find(Uuid $id): ?Payout;
+    public function find(Uuid $id, bool $forSettlement = false): ?Payout;
 
     /**
      * @return Payout[]
