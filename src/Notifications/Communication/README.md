@@ -343,3 +343,25 @@ Response:
 - Event subscribers are auto-registered by Symfony
 - Default preferences: email enabled, SMS disabled
 - Preferences are stored as JSON in database for flexibility
+
+## Published event workflows
+
+A saved draft does not send anything. A group administrator publishes a revision explicitly;
+one revision can be active per trigger and group. Event graphs can branch on supported segments
+and queue at most one SMS and one push per path. Scheduled workflows retain their previous
+rules. Editing a draft does not change the active revision.
+
+Writes enqueue minimal routing data inside the database transaction. A minute-based worker
+claims only recent work for the still-active generation, checks the exact recipient membership
+and administrator again, then applies channel settings. No old events are replayed. A claimed
+send is not automatically repeated after an unknown provider result. Event delivery budgets
+are independent of existing reminders: 12 SMS and 30 push messages per recipient per Warsaw day.
+
+A payout uses the explicitly selected, authorized group. A legacy payout without a group is
+routable only if exactly one shared administered group exists. Private wallet and savings activity
+can only reach the person who published their own notification, not other members or administrators.
+Group creation and platform administration actions can likewise notify the acting owner in an
+already existing publication. A registration notice requires a valid invitation for the registering
+address and reaches only its inviter in that group. Personal account activity never fans out
+across a user's groups. Scoped events without a valid recipient do not send. No raw event payload,
+financial amounts, credentials, or phone numbers are stored in the workflow queue.

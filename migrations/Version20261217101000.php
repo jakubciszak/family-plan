@@ -35,17 +35,19 @@ final class Version20261217101000 extends AbstractMigration
             team_id VARCHAR(36) NOT NULL,
             generation VARCHAR(36) NOT NULL,
             recipient_id VARCHAR(36) NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+            recipient_membership_id VARCHAR(36) NOT NULL,
             recorded_at TIMESTAMPTZ NOT NULL,
             claimed_at TIMESTAMPTZ NULL,
             outcome VARCHAR(32) NULL
         )');
         $this->addSql('CREATE INDEX workflow_event_pending ON communication_workflow_event_jobs (recorded_at, id) WHERE claimed_at IS NULL');
-        $this->addSql('CREATE TABLE communication_workflow_event_daily_limit (
+        $this->addSql("CREATE TABLE communication_workflow_event_daily_limit (
             recipient_id VARCHAR(36) NOT NULL REFERENCES users (id) ON DELETE CASCADE,
             local_day DATE NOT NULL,
+            channel VARCHAR(4) NOT NULL CHECK (channel IN ('sms', 'push')),
             deliveries INT NOT NULL,
-            PRIMARY KEY (recipient_id, local_day)
-        )');
+            PRIMARY KEY (recipient_id, local_day, channel)
+        )");
     }
 
     public function down(Schema $schema): void

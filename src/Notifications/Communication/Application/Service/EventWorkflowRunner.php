@@ -88,7 +88,7 @@ final readonly class EventWorkflowRunner
         $owner = Uuid::fromString($job['owner_id']);
         $membership = $this->memberships->find($team, $recipient);
         $user = $this->users->findById($recipient);
-        if ($membership === null || $membership->joinedAt() > new DateTimeImmutable($job['recorded_at'])
+        if ($membership === null || $membership->id()->value() !== $job['recipient_membership_id']
             || !$user?->isActive() || !$this->users->findById($owner)?->isActive()
             || !$this->memberships->isAdmin($owner, $team)) {
             return false;
@@ -114,12 +114,12 @@ final readonly class EventWorkflowRunner
                 $phone = $user->phoneNumber();
                 if (!$this->smsEnabled || !$this->sms->isConfigured() || $phone === null || trim($phone) === ''
                     || (!$this->guardianSms->requires($recipient, $team, $owner) && !$this->guardianSms->optedIn($recipient))
-                    || !$this->outbox->claimSmsBudget($recipient, $today->format('Y-m-d'))) {
+                    || !$this->outbox->claimDeliveryBudget($recipient, $today->format('Y-m-d'), 'sms')) {
                     continue;
                 }
                 $this->sms->send(Recipient::phoneNumber($phone), NotificationMessage::create($action['message']), NotificationChannel::sms());
             } else {
-                if (!$this->wantsPush($recipient)) {
+                if (!$this->wantsPush($recipient) || !$this->outbox->claimDeliveryBudget($recipient, $today->format('Y-m-d'), 'push')) {
                     continue;
                 }
                 $this->notifications->sendPush($recipient->value(), $action['message'], 'Family Plan', [

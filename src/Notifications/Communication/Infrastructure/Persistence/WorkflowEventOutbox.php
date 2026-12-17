@@ -7,14 +7,18 @@ namespace App\Notifications\Communication\Infrastructure\Persistence;
 use App\Notifications\Communication\Domain\Workflow\WorkflowEventCatalog;
 use App\Shared\Domain\Clock\ClockInterface;
 use App\Shared\Domain\ValueObject\Uuid;
+use App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 
 final readonly class WorkflowEventOutbox
 {
-    public function __construct(private Connection $db, private ClockInterface $clock)
-    {
+    public function __construct(
+        private Connection $db,
+        private ClockInterface $clock,
+        private TeamMembershipRepositoryInterface $memberships,
+    ) {
     }
 
     public function record(string $code, Uuid $team, Uuid $recipient, ?Uuid $excludedDraft = null): void
@@ -27,11 +31,15 @@ final readonly class WorkflowEventOutbox
             return;
         }
 
+        $membership = $this->memberships->find($team, $recipient);
+        if ($membership === null) {
+            return;
+        }
         $now = $this->clock->now()->format('Y-m-d H:i:s.uP');
-        $sql = 'INSERT INTO communication_workflow_event_jobs (id, draft_id, team_id, generation, recipient_id, recorded_at)
-                SELECT ?, draft_id, team_id, generation, ?, ? FROM communication_workflow_event_publications
+        $sql = 'INSERT INTO communication_workflow_event_jobs (id, draft_id, team_id, generation, recipient_id, recipient_membership_id, recorded_at)
+                SELECT ?, draft_id, team_id, generation, ?, ?, ? FROM communication_workflow_event_publications
                 WHERE team_id=? AND event_code=? AND paused_at IS NULL AND published_at<=?';
-        $parameters = [Uuid::generate()->value(), $recipient->value(), $now, $team->value(), $code, $now];
+        $parameters = [Uuid::generate()->value(), $recipient->value(), $membership->id()->value(), $now, $team->value(), $code, $now];
         if ($excludedDraft !== null) {
             $sql .= ' AND draft_id<>?';
             $parameters[] = $excludedDraft->value();
@@ -50,13 +58,27 @@ final readonly class WorkflowEventOutbox
         }
 
         $now = $this->clock->now()->format('Y-m-d H:i:s.uP');
-        $this->db->executeStatement(
-            'INSERT INTO communication_workflow_event_jobs (id, draft_id, team_id, generation, recipient_id, recorded_at)
-             SELECT ?, draft_id, team_id, generation, owner_id, ? FROM communication_workflow_event_publications
+        $publications = $this->db->fetchAllAssociative(
+            'SELECT team_id, draft_id FROM communication_workflow_event_publications
              WHERE owner_id=? AND event_code=? AND paused_at IS NULL AND published_at<=?
-             ORDER BY published_at, draft_id LIMIT 1',
-            [Uuid::generate()->value(), $now, $owner->value(), $code, $now],
+             ORDER BY published_at, draft_id',
+            [$owner->value(), $code, $now],
         );
+        foreach ($publications as $publication) {
+            $team = Uuid::fromString($publication['team_id']);
+            $membership = $this->memberships->find($team, $owner);
+            if (!$membership?->isAdmin()) {
+                continue;
+            }
+
+            $this->db->executeStatement(
+                'INSERT INTO communication_workflow_event_jobs (id, draft_id, team_id, generation, recipient_id, recipient_membership_id, recorded_at)
+                 SELECT ?, draft_id, team_id, generation, owner_id, ?, ? FROM communication_workflow_event_publications
+                 WHERE team_id=? AND draft_id=? AND owner_id=? AND event_code=? AND paused_at IS NULL AND published_at<=?',
+                [Uuid::generate()->value(), $membership->id()->value(), $now, $team->value(), $publication['draft_id'], $owner->value(), $code, $now],
+            );
+            return;
+        }
     }
 
     public function pending(DateTimeImmutable $now): array
@@ -101,13 +123,19 @@ final readonly class WorkflowEventOutbox
         $this->db->executeStatement('UPDATE communication_workflow_event_jobs SET outcome=? WHERE id=? AND claimed_at IS NOT NULL', [$outcome, $id]);
     }
 
-    public function claimSmsBudget(Uuid $recipient, string $day): bool
+    public function claimDeliveryBudget(Uuid $recipient, string $day, string $channel): bool
     {
+        $limit = match ($channel) {
+            'sms' => 12,
+            'push' => 30,
+            default => throw new \InvalidArgumentException('Unsupported channel.'),
+        };
+
         return $this->db->fetchOne(
-            'INSERT INTO communication_workflow_event_daily_limit (recipient_id, local_day, deliveries) VALUES (?, ?, 1)
-             ON CONFLICT (recipient_id, local_day) DO UPDATE SET deliveries=communication_workflow_event_daily_limit.deliveries+1
-             WHERE communication_workflow_event_daily_limit.deliveries<12 RETURNING deliveries',
-            [$recipient->value(), $day],
+            'INSERT INTO communication_workflow_event_daily_limit (recipient_id, local_day, channel, deliveries) VALUES (?, ?, ?, 1)
+             ON CONFLICT (recipient_id, local_day, channel) DO UPDATE SET deliveries=communication_workflow_event_daily_limit.deliveries+1
+             WHERE communication_workflow_event_daily_limit.deliveries<? RETURNING deliveries',
+            [$recipient->value(), $day, $channel, $limit],
         ) !== false;
     }
 

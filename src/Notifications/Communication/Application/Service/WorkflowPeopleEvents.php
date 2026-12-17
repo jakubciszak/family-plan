@@ -80,6 +80,21 @@ final readonly class WorkflowPeopleEvents
         }
     }
 
+    public function forOwner(string $code, Uuid $owner): void
+    {
+        if ($this->users->findById($owner)?->isActive()) {
+            $this->outbox->recordForOwner($code, $owner);
+        }
+    }
+
+    public function forActingOwner(string $code): void
+    {
+        $actor = $this->actors->currentActorId();
+        if ($actor !== null) {
+            $this->forOwner($code, $actor);
+        }
+    }
+
     public function lockWorkflowDraft(Uuid $team, Uuid $id): void
     {
         if ($this->db->getDatabasePlatform() instanceof PostgreSQLPlatform) {

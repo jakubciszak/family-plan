@@ -51,7 +51,7 @@ final class EventWorkflowApiTest extends ApiTestCase
         self::assertNull($outbox->claim($jobs[0]['id'], $now), 'Two workers cannot claim a delivery twice.');
     }
 
-    public function testPauseAndRevisionInvalidateQueuedWorkAndUnsupportedEventCannotPublish(): void
+    public function testPauseInvalidatesQueuedWorkAndDisconnectedEventCannotPublish(): void
     {
         $this->authenticate(Role::USER);
         $team = Uuid::fromString($this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Scoped event group']), 201)['id']);
@@ -66,7 +66,13 @@ final class EventWorkflowApiTest extends ApiTestCase
 
         $outbox = static::getContainer()->get(WorkflowEventOutbox::class);
         self::assertNull($outbox->claim($this->jobs($team)[0]['id'], static::getContainer()->get(ClockInterface::class)->now()));
-        $draft['trigger']['event'] = 'notification.policy_updated';
+        $draft = ['name' => 'Disconnected', 'graph' => [
+            'nodes' => [
+                ['id' => 'event', 'kind' => 'event', 'value' => 'notification.policy_updated', 'position' => ['x' => 20, 'y' => 20]],
+                ['id' => 'sms', 'kind' => 'sms', 'value' => 'Check the app.', 'position' => ['x' => 240, 'y' => 20]],
+            ],
+            'edges' => [],
+        ]];
         $this->assertJsonResponse($this->putJson($path, ['revision' => 1, 'definition' => $draft]));
         self::assertSame(422, $this->postJson($path . '/publish', ['revision' => 2])->getStatusCode());
     }

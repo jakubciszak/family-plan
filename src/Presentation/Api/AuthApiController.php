@@ -278,11 +278,9 @@ class AuthApiController extends AbstractController
                 $request->phoneNumber
             );
 
-            WorkflowPeopleEvents::during($this->workflowEvents, function () use ($command, $request, $id): void {
-                ($this->registerUserHandler)($command);
+            $this->registerUserHandler->registerWithProvisioning($command, function () use ($request, $id): void {
                 $userId = Uuid::fromString($id);
                 $this->defaultTeam->provisionFor($userId, Email::fromString($request->email), $request->inviteToken);
-                $this->workflowEvents?->forSelf('user.registered', $userId);
                 if (!$this->requireEmailActivation) {
                     $this->workflowEvents?->forSelf('user.activated', $userId);
                 }

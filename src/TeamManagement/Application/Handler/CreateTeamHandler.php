@@ -39,7 +39,7 @@ final class CreateTeamHandler
         WorkflowPeopleEvents::during($this->workflowEvents, function () use ($team, $teamId, $createdBy): void {
             $this->teamRepository->save($team);
             $this->memberships->join($teamId, $createdBy, TeamRole::admin());
-            $this->workflowEvents?->forMember('team.created', $teamId, $createdBy);
+            $this->workflowEvents?->forOwner('team.created', $createdBy);
         });
     }
 }

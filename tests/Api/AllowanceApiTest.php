@@ -257,6 +257,24 @@ class AllowanceApiTest extends ApiTestCase
         self::assertSame([['team_id' => $secondTeam->value(), 'recipient_id' => $this->child->id()->value()]], $this->workflowJobs($secondDraft));
     }
 
+    public function testPrivateWalletWorkflowOnlyMatchesItsPublicationOwnerOnce(): void
+    {
+        $firstDraft = $this->publishWorkflow($this->teamId, 'allowance.income_recorded');
+        $secondTeam = $this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Second team of the same administrator']), 201)['id'];
+        $secondDraft = $this->publishWorkflow($secondTeam, 'allowance.income_recorded');
+
+        $this->loginAs($this->child);
+        $income = ['amount' => 100, 'description' => 'Private booking'];
+        $this->assertJsonResponse($this->postJson('/api/allowance/income', $income), Response::HTTP_CREATED);
+        self::assertSame([], $this->workflowJobs($firstDraft));
+        self::assertSame([], $this->workflowJobs($secondDraft));
+
+        $this->loginAs($this->admin);
+        $this->assertJsonResponse($this->postJson('/api/allowance/income', $income), Response::HTTP_CREATED);
+        self::assertSame([['team_id' => $this->teamId, 'recipient_id' => $this->admin->id()->value()]], $this->workflowJobs($firstDraft));
+        self::assertSame([], $this->workflowJobs($secondDraft));
+    }
+
     private function publishWorkflow(string $team, string $event): string
     {
         $path = '/api/teams/' . $team . '/communication-workflows';

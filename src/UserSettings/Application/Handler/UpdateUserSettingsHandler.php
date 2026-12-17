@@ -43,9 +43,8 @@ final readonly class UpdateUserSettingsHandler
             $settings = UserSettings::create($userId);
         }
         
-        $notificationPreference = $preference->type()->equals(PreferenceType::notificationEvents());
-        $changed = $notificationPreference
-            && $settings->getPreferenceByType(PreferenceType::notificationEvents()) != $preference;
+        $previousOptions = self::choices($settings->getPreferenceByType($preference->type()));
+        $changed = $previousOptions !== self::choices($preference);
         WorkflowPeopleEvents::during($this->workflowEvents, function () use ($settings, $preference, $changed, $userId): void {
             $settings->updatePreference($preference);
             $this->userSettingsRepository->save($settings);
@@ -54,4 +53,16 @@ final readonly class UpdateUserSettingsHandler
             }
         });
     }
+    /** @return array<string, bool> */
+    private static function choices(?UserPreference $preference): array
+    {
+        $choices = [];
+        foreach ($preference?->options() ?? [] as $option) {
+            $choices[$option->name()] = $option->isEnabled();
+        }
+        ksort($choices);
+
+        return $choices;
+    }
+
 }
