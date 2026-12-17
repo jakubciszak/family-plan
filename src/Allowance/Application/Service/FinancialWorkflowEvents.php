@@ -25,6 +25,11 @@ final readonly class FinancialWorkflowEvents
         $events->db->transactional($operation);
     }
 
+    public function recordPrivate(string $code, Uuid $owner): void
+    {
+        $this->outbox->recordForOwner($code, $owner);
+    }
+
     public function record(string $code, ?Uuid $team, Uuid $recipient): void
     {
         if ($team !== null) {
