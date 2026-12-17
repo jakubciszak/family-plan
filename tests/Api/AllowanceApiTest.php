@@ -199,7 +199,7 @@ class AllowanceApiTest extends ApiTestCase
         $other = $this->createTeamAndAdmin();
         $otherTeam = Uuid::fromString($other['teamId']);
         static::getContainer()->get(TeamMembershipRepositoryInterface::class)
-            ->join($otherTeam, $this->child->id(), TeamRole::MEMBER);
+            ->join($otherTeam, $this->child->id(), TeamRole::member());
         $otherOfferDraft = $this->publishWorkflow($other['teamId'], 'allowance.payout_offered');
         $otherConfirmDraft = $this->publishWorkflow($other['teamId'], 'allowance.payout_confirmed');
 
@@ -232,6 +232,29 @@ class AllowanceApiTest extends ApiTestCase
         self::assertSame($expected, $this->workflowJobs($confirmDraft));
         self::assertSame([], $this->workflowJobs($otherConfirmDraft));
         self::assertSame(400, $this->getJson('/api/allowance/wallet')['available']);
+    }
+
+    public function testAnAmbiguousLegacyPayoutDoesNotGuessAWorkflowGroup(): void
+    {
+        $this->earnAndClose(600);
+        $firstDraft = $this->publishWorkflow($this->teamId, 'allowance.payout_offered');
+        $other = $this->createTeamAndAdmin();
+        $secondTeam = Uuid::fromString($other['teamId']);
+        $memberships = static::getContainer()->get(TeamMembershipRepositoryInterface::class);
+        $memberships->join($secondTeam, $this->child->id(), TeamRole::member());
+        $memberships->join($secondTeam, $this->admin->id(), TeamRole::admin());
+        $secondDraft = $this->publishWorkflow($other['teamId'], 'allowance.payout_offered');
+
+        $this->loginAs($this->admin);
+        $data = ['userId' => $this->child->id()->value(), 'amount' => 100];
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->postJson('/api/allowance/payouts', $data + ['teamId' => Uuid::generate()->value()])->getStatusCode());
+        $this->assertJsonResponse($this->postJson('/api/allowance/payouts', $data), Response::HTTP_CREATED);
+        self::assertSame([], $this->workflowJobs($firstDraft));
+        self::assertSame([], $this->workflowJobs($secondDraft));
+
+        $this->assertJsonResponse($this->postJson('/api/allowance/payouts', $data + ['teamId' => $secondTeam->value()]), Response::HTTP_CREATED);
+        self::assertSame([], $this->workflowJobs($firstDraft));
+        self::assertSame([['team_id' => $secondTeam->value(), 'recipient_id' => $this->child->id()->value()]], $this->workflowJobs($secondDraft));
     }
 
     private function publishWorkflow(string $team, string $event): string

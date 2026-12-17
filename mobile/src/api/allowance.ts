@@ -137,8 +137,8 @@ export const closeWeek = (userId: string, weekStart: string): Promise<unknown> =
 export const reopenWeek = (userId: string, weekStart: string): Promise<unknown> =>
   apiClient.post('/api/allowance/weeks/reopen', { userId, weekStart });
 
-export const offerPayout = (userId: string, amount: number, note?: string): Promise<unknown> =>
-  apiClient.post('/api/allowance/payouts', { userId, amount, note: note || null });
+export const offerPayout = (userId: string, amount: number, note?: string, teamId?: string): Promise<unknown> =>
+  apiClient.post('/api/allowance/payouts', { userId, amount, note: note || null, teamId });
 
 export const readPayoutSummary = (userId: string): Promise<PayoutSummary> =>
   apiClient.get<PayoutSummary>(`/api/allowance/wallet?userId=${encodeURIComponent(userId)}`);
