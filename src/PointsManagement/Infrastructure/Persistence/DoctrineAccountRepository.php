@@ -9,6 +9,7 @@ use App\PointsManagement\Domain\Repository\AccountRepositoryInterface;
 use App\PointsManagement\Domain\ValueObject\AccountKind;
 use App\Shared\Domain\ValueObject\Uuid;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 final readonly class DoctrineAccountRepository implements AccountRepositoryInterface
 {
@@ -18,15 +19,17 @@ final readonly class DoctrineAccountRepository implements AccountRepositoryInter
 
     public function find(Uuid $userId, AccountKind $kind): ?Account
     {
-        return $this->entityManager->getRepository(Account::class)->findOneBy([
-            'userId' => $userId,
-            'kind' => $kind,
-        ]);
+        return $this->entityManager->getRepository(Account::class)->createQueryBuilder('a')
+            ->where('a.userId = :user')->andWhere('a.kind = :kind')
+            ->setParameter('user', $userId)->setParameter('kind', $kind->value)
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getOneOrNullResult();
     }
 
     public function ofUser(Uuid $userId): array
     {
-        return $this->entityManager->getRepository(Account::class)->findBy(['userId' => $userId]);
+        return $this->entityManager->getRepository(Account::class)->createQueryBuilder('a')
+            ->where('a.userId = :user')->setParameter('user', $userId)
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getResult();
     }
 
     public function save(Account $account): void

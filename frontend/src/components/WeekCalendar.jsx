@@ -24,7 +24,7 @@ const shiftedBy = (day, days) => {
     return shifted.toLocaleDateString('sv');
 };
 
-function WeekCalendar({ refreshToken, userId, title, manage = false }) {
+function WeekCalendar({ refreshToken, userId, title, manage = false, focusDate }) {
     const { t, i18n } = useTranslation();
     const [week, setWeek] = React.useState(null);
     const [weekStart, setWeekStart] = React.useState(null);
@@ -36,6 +36,12 @@ function WeekCalendar({ refreshToken, userId, title, manage = false }) {
     const [saving, setSaving] = React.useState(false);
     const [error, setError] = React.useState(null);
     const touchStart = React.useRef(null);
+
+    React.useEffect(() => {
+        if (!focusDate) return;
+        setWeekStart(focusDate.date);
+        setOpenDay(focusDate.date);
+    }, [focusDate]);
 
     const goToWeek = (days) => {
         setOpenDay(null);
@@ -212,11 +218,11 @@ function WeekCalendar({ refreshToken, userId, title, manage = false }) {
                         <ul className="week-day-tasks">
                             {dayDetail.tasks.map((task) => (
                                 <li key={task.id}>
-                                    <span className="week-day-task-name">{task.name}</span>
+                                    <span className="week-day-task-name">{task.kind === 'point_deduction' ? t('deduction.history', { reason: task.name }) : task.name}</span>
                                     <span className="week-day-task-points">
                                         {t('user.points', { points: task.points })}
                                     </span>
-                                    {manage && !dayDetail.closed && (
+                                    {manage && !dayDetail.closed && task.kind !== 'point_deduction' && (
                                         <>
                                             <IconButton
                                                 icon="edit"

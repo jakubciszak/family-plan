@@ -25,6 +25,7 @@ import {
 import Celebration from '@/components/celebration';
 import { usePersonalisation } from '@/personalisation/personalisation-context';
 import PointsCalendar from '@/components/points-calendar';
+import PointDeduction from '@/components/point-deduction';
 import { useScreenBackground } from '@/personalisation/use-screen-background';
 
 const CASED: Record<string, string> = {
@@ -51,6 +52,8 @@ export default function MemberScreen() {
   const [celebrating, setCelebrating] = useState(false);
   const endCelebration = useCallback(() => setCelebrating(false), []);
   const [revision, setRevision] = useState(0);
+  const [deductionFocus, setDeductionFocus] = useState<{ userId: string; date: string; sequence: number } | null>(null);
+  const calendarFocus = deductionFocus?.userId === id ? deductionFocus : null;
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -157,7 +160,17 @@ export default function MemberScreen() {
         contentContainerStyle={styles.page}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
-        <PointsCalendar key={id} userId={id} canManage revision={revision} onChanged={load} />
+        <PointDeduction key={'deduct-' + id} userId={id} onSaved={(date) => {
+          setDeductionFocus((previous) => ({ userId: id, date, sequence: (previous?.sequence ?? 0) + 1 }));
+        }} />
+        <PointsCalendar
+          key={`${id}:${calendarFocus?.sequence ?? 0}`}
+          userId={id}
+          canManage
+          revision={revision}
+          initialFocusDate={calendarFocus?.date}
+          onChanged={load}
+        />
         <SectionHeading title={t('tasks.approvalSection')} icon="thumb-up-outline" />
         {waiting.length ? (
           waiting.map((execution) =>

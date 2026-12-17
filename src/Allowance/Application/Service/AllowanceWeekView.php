@@ -33,7 +33,7 @@ final readonly class AllowanceWeekView
         $teamId = $this->households->teamOf($userId);
         $closure = $this->closures->find($userId, $week);
 
-        $tasksPerDay = $this->points->tasksPerDay($userId, $week);
+        $tasksPerDay = $this->points->tasksPerDay($userId, $week, $teamId);
         $bonusPerDay = $this->points->bonusPerDay($userId, $week);
 
         $expected = $this->calculator->settle(

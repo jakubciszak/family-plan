@@ -39,7 +39,13 @@ class Entry
         private ?string $periodKey,
 
         #[ORM\Column(type: 'string', length: 255)]
-        private string $description
+        private string $description,
+
+        #[ORM\Column(type: 'uuid', nullable: true)]
+        private ?Uuid $issuingTeamId = null,
+
+        #[ORM\Column(type: 'uuid', nullable: true)]
+        private ?Uuid $recordedBy = null
     ) {
     }
 
@@ -51,10 +57,17 @@ class Entry
         string $description,
         DateTimeImmutable $bookedAt,
         ?Uuid $reference = null,
-        ?string $periodKey = null
+        ?string $periodKey = null,
+        ?Uuid $issuingTeamId = null,
+        ?Uuid $recordedBy = null
     ): self {
         if ($amount === 0) {
             throw new \DomainException('An entry cannot be for zero points');
+        }
+
+        if ($source === EntrySource::MANUAL_DEDUCTION
+            && ($amount > -1 || $amount < -10000 || $issuingTeamId === null || $recordedBy === null || trim($description) === '')) {
+            throw new \DomainException('Invalid manual deduction');
         }
 
         return new self(
@@ -65,7 +78,9 @@ class Entry
             $source,
             $reference?->value(),
             $periodKey,
-            $description
+            $description,
+            $issuingTeamId,
+            $recordedBy
         );
     }
 
@@ -107,6 +122,16 @@ class Entry
     public function periodKey(): ?string
     {
         return $this->periodKey;
+    }
+
+    public function issuingTeamId(): ?Uuid
+    {
+        return $this->issuingTeamId;
+    }
+
+    public function recordedBy(): ?Uuid
+    {
+        return $this->recordedBy;
     }
 
     public function description(): string

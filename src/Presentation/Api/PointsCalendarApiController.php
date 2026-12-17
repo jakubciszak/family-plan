@@ -92,7 +92,7 @@ class PointsCalendarApiController extends AbstractController
                 continue;
             }
 
-            $perDay = $this->earnedPerDay($membership->userId(), $monday, $nextMonday);
+            $perDay = $this->earnedPerDay($membership->userId(), $teamId, $monday, $nextMonday);
 
             $standings[] = [
                 'userId' => $membership->userId()->value(),
@@ -135,7 +135,9 @@ class PointsCalendarApiController extends AbstractController
             $rule?->config()->taskTemplateId()
         );
 
-        $perDay = DailyPoints::perDay($earned);
+        $perDay = $this->ledger->deductFromDays(
+            DailyPoints::perDay($earned), $userId, $monday, $monday->modify('+7 days'), $this->deductionTeams($userId)
+        );
         $bonusPerDay = $this->ledger->perDayBetween(
             $userId,
             $monday,
@@ -208,17 +210,29 @@ class PointsCalendarApiController extends AbstractController
             $bonuses
         ));
 
+        $tasks = array_map(static fn ($execution) => [
+            'id' => $execution->id()->value(),
+            'name' => $execution->name()?->value(),
+            'points' => $execution->points()?->value() ?? 0,
+            'earnedOn' => $execution->earnedOn()->format('c'),
+        ], $done);
+        foreach ($this->ledger->deductions($userId, $day, $next, $this->deductionTeams($userId)) as $entry) {
+            $tasks[] = [
+                'id' => $entry->id()->value(),
+                'kind' => 'point_deduction',
+                'name' => $entry->description(),
+                'points' => $entry->amount(),
+                'earnedOn' => $entry->bookedAt()->format('c'),
+            ];
+        }
+        usort($tasks, static fn (array $a, array $b) => [$a['earnedOn'], $a['id']] <=> [$b['earnedOn'], $b['id']]);
+
         return $this->json([
             'date' => $day->format('Y-m-d'),
             'closed' => $this->closedWeeks->isClosedFor($userId, $day),
             'userId' => $userId->value(),
-            'tasks' => array_map(static fn ($execution) => [
-                'id' => $execution->id()->value(),
-                'name' => $execution->name()?->value(),
-                'points' => $execution->points()?->value() ?? 0,
-                'earnedOn' => $execution->earnedOn()->format('c'),
-            ], $done),
-            'total' => array_sum(array_map(static fn ($e) => $e->points()?->value() ?? 0, $done)),
+            'tasks' => $tasks,
+            'total' => array_sum(array_column($tasks, 'points')),
             'bonus' => array_sum(array_map(static fn ($entry) => $entry->amount(), $bonuses)),
             'bonuses' => array_map(static fn ($entry) => [
                 'id' => $entry->id()->value(),
@@ -250,7 +264,7 @@ class PointsCalendarApiController extends AbstractController
     /**
      * @return array<string, int>
      */
-    private function earnedPerDay(Uuid $userId, DateTimeImmutable $monday, DateTimeImmutable $nextMonday): array
+    private function earnedPerDay(Uuid $userId, Uuid $teamId, DateTimeImmutable $monday, DateTimeImmutable $nextMonday): array
     {
         $perDay = array_filter(
             DailyPoints::perDay($this->executionRepository->findApprovedByUserSince($userId, $monday)),
@@ -262,7 +276,25 @@ class PointsCalendarApiController extends AbstractController
             $perDay[$day] = ($perDay[$day] ?? 0) + $bonus;
         }
 
-        return $perDay;
+        return $this->ledger->deductFromDays($perDay, $userId, $monday, $nextMonday, [$teamId]);
+    }
+
+    /** @return Uuid[]|null The member may see their own history, including former groups. */
+    private function deductionTeams(Uuid $userId): ?array
+    {
+        $caller = $this->callerId();
+        if ($caller->equals($userId)) {
+            return null;
+        }
+
+        $teams = [];
+        foreach ($this->memberships->ofUser($userId) as $membership) {
+            if ($this->memberships->isAdmin($caller, $membership->teamId())) {
+                $teams[] = $membership->teamId();
+            }
+        }
+
+        return $teams;
     }
 
     private function inspected(Request $request): Uuid

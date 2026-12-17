@@ -12,7 +12,7 @@ export type CalendarDay = {
   date: string;
   closed: boolean;
   userId: string;
-  tasks: { id: string; name: string; points: number; earnedOn: string }[];
+  tasks: { id: string; name: string; points: number; earnedOn: string; kind?: 'point_deduction' }[];
   bonuses: { id: string; points: number; name: string; takenBack: boolean }[];
 };
 
