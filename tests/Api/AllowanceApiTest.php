@@ -24,6 +24,7 @@ use App\UserManagement\Domain\Repository\UserRepositoryInterface;
 use App\UserManagement\Domain\ValueObject\Email;
 use App\UserManagement\Domain\ValueObject\Role;
 use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
 use Symfony\Component\HttpFoundation\Response;
 
 class AllowanceApiTest extends ApiTestCase
@@ -187,6 +188,76 @@ class AllowanceApiTest extends ApiTestCase
         $this->assertSame(200, $wallet['pending']);
         $this->assertSame(400, $wallet['available']);
         $this->assertSame([], $wallet['awaitingConfirmation']);
+    }
+
+    public function testPayoutWorkflowOnlyEnqueuesForTheIssuingGroupAndActualRecipient(): void
+    {
+        $this->earnAndClose(600);
+        $offerDraft = $this->publishWorkflow($this->teamId, 'allowance.payout_offered');
+        $confirmDraft = $this->publishWorkflow($this->teamId, 'allowance.payout_confirmed');
+
+        $other = $this->createTeamAndAdmin();
+        $otherTeam = Uuid::fromString($other['teamId']);
+        static::getContainer()->get(TeamMembershipRepositoryInterface::class)
+            ->join($otherTeam, $this->child->id(), TeamRole::MEMBER);
+        $otherOfferDraft = $this->publishWorkflow($other['teamId'], 'allowance.payout_offered');
+        $otherConfirmDraft = $this->publishWorkflow($other['teamId'], 'allowance.payout_confirmed');
+
+        $this->loginAs($this->admin);
+        $response = $this->postJson('/api/allowance/payouts', [
+            'userId' => $this->child->id()->value(),
+            'amount' => 601,
+        ]);
+        self::assertSame(Response::HTTP_BAD_REQUEST, $response->getStatusCode());
+        self::assertSame([], $this->workflowJobs($offerDraft));
+
+        $offered = $this->assertJsonResponse($this->postJson('/api/allowance/payouts', [
+            'userId' => $this->child->id()->value(),
+            'amount' => 400,
+            'note' => 'No payout data belongs in the workflow payload',
+        ]), Response::HTTP_CREATED);
+        $payoutId = $offered['awaitingConfirmation'][0]['id'];
+        $expected = [['team_id' => $this->teamId, 'recipient_id' => $this->child->id()->value()]];
+
+        self::assertSame($expected, $this->workflowJobs($offerDraft));
+        self::assertSame([], $this->workflowJobs($otherOfferDraft));
+
+        $this->loginAs($other['user']);
+        self::assertSame(Response::HTTP_FORBIDDEN, $this->postJson('/api/allowance/payouts/' . $payoutId . '/cancel', [])->getStatusCode());
+
+        $this->loginAs($this->child);
+        $this->assertJsonResponse($this->postJson('/api/allowance/payouts/' . $payoutId . '/confirm', []));
+        self::assertSame(Response::HTTP_BAD_REQUEST, $this->postJson('/api/allowance/payouts/' . $payoutId . '/confirm', [])->getStatusCode());
+
+        self::assertSame($expected, $this->workflowJobs($confirmDraft));
+        self::assertSame([], $this->workflowJobs($otherConfirmDraft));
+        self::assertSame(400, $this->getJson('/api/allowance/wallet')['available']);
+    }
+
+    private function publishWorkflow(string $team, string $event): string
+    {
+        $path = '/api/teams/' . $team . '/communication-workflows';
+        $node = static fn (string $id, string $kind, string $value): array => compact('id', 'kind', 'value') + ['position' => ['x' => 30, 'y' => 30]];
+        $definition = ['name' => 'Payout workflow', 'graph' => [
+            'nodes' => [$node('start', 'event', $event), $node('action', 'sms', 'Check the app.'), $node('end', 'end', '')],
+            'edges' => [
+                ['from' => 'start', 'port' => 'next', 'to' => 'action'],
+                ['from' => 'action', 'port' => 'next', 'to' => 'end'],
+            ],
+        ]];
+        $draft = $this->assertJsonResponse($this->postJson($path, compact('definition')), 201);
+        $published = $this->assertJsonResponse($this->postJson($path . '/' . $draft['id'] . '/publish', ['revision' => 1]));
+        self::assertTrue($published['active']);
+
+        return $draft['id'];
+    }
+
+    private function workflowJobs(string $draftId): array
+    {
+        return static::getContainer()->get(Connection::class)->fetchAllAssociative(
+            'SELECT team_id, recipient_id FROM communication_workflow_event_jobs WHERE draft_id=?',
+            [$draftId],
+        );
     }
 
     public function testTheSameMoneyCannotBeOfferedTwiceBeforeItIsConfirmed(): void
