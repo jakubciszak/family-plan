@@ -21,6 +21,7 @@ use App\TeamManagement\Domain\ValueObject\TeamRole;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
 use App\UserManagement\Domain\ValueObject\Role;
 use App\UserSettings\Domain\Repository\UserSettingsRepositoryInterface;
+use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpClient\MockHttpClient;
@@ -30,6 +31,8 @@ final class PayoutWorkflowDeliveryTest extends ApiTestCase
 {
     public function testRealPayoutApiRunsThePublishedSmsExactlyOnceInTheChosenGroup(): void
     {
+        // This worker test drains the queue. Do not consume jobs left by other API fixtures.
+        static::getContainer()->get(Connection::class)->executeStatement('UPDATE communication_workflow_event_jobs SET claimed_at=CURRENT_TIMESTAMP WHERE claimed_at IS NULL');
         $admin = $this->authenticate(Role::USER);
         $teamA = Uuid::fromString($this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Event household A']), 201)['id']);
         $teamB = Uuid::fromString($this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Event household B']), 201)['id']);

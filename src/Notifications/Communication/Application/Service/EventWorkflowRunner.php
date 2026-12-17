@@ -8,6 +8,7 @@ use App\Notifications\Application\Service\NotificationFacade;
 use App\Notifications\Communication\Domain\ValueObject\NotificationChannels;
 use App\Notifications\Communication\Domain\ValueObject\SmsReminderEvent;
 use App\Notifications\Communication\Domain\Workflow\EventWorkflow;
+use App\Notifications\Communication\Domain\Workflow\WorkflowDraft;
 use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventOutbox;
 use App\Notifications\Domain\ValueObject\DeliveryParameters;
 use App\Notifications\Domain\ValueObject\NotificationChannel;
@@ -94,7 +95,7 @@ final readonly class EventWorkflowRunner
             return false;
         }
 
-        $draft = json_decode($job['definition'], true, flags: JSON_THROW_ON_ERROR);
+        $draft = WorkflowDraft::parse(json_decode($job['definition'], true, flags: JSON_THROW_ON_ERROR));
         $segments = isset($draft['graph'])
             ? array_column(array_filter($draft['graph']['nodes'], static fn (array $node): bool => $node['kind'] === 'segment'), 'value')
             : [$draft['segment']];

@@ -14,11 +14,17 @@ final class WorkflowEventFixture
     {
         $draft = Uuid::generate()->value();
         $generation = Uuid::generate()->value();
+        $definition = json_encode([
+            'name' => 'Mutation boundary fixture',
+            'trigger' => ['type' => 'event', 'event' => $event],
+            'segment' => 'active_members',
+            'action' => ['channel' => 'sms', 'message' => 'Test workflow message.'],
+        ], JSON_THROW_ON_ERROR);
         $db->insert('communication_workflow_drafts', [
             'id' => $draft,
             'team_id' => $team,
             'revision' => 1,
-            'definition' => '{}',
+            'definition' => $definition,
         ]);
         $db->insert('communication_workflow_event_publications', [
             'draft_id' => $draft,
@@ -27,7 +33,7 @@ final class WorkflowEventFixture
             'generation' => $generation,
             'revision' => 1,
             'event_code' => $event,
-            'definition' => '{}',
+            'definition' => $definition,
             'published_at' => '2025-01-01 00:00:00Z',
         ]);
 

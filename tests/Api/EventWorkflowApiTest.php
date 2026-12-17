@@ -53,7 +53,7 @@ final class EventWorkflowApiTest extends ApiTestCase
 
     public function testPauseInvalidatesQueuedWorkAndDisconnectedEventCannotPublish(): void
     {
-        $this->authenticate(Role::USER);
+        $admin = $this->authenticate(Role::USER);
         $team = Uuid::fromString($this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Scoped event group']), 201)['id']);
         $draft = [
             'name' => 'Payout notification', 'trigger' => ['type' => 'event', 'event' => 'allowance.payout_offered'],
@@ -61,7 +61,8 @@ final class EventWorkflowApiTest extends ApiTestCase
         ];
         $path = $this->makeDraft($team, $draft);
         $published = $this->assertJsonResponse($this->postJson($path . '/publish', ['revision' => 1]));
-        $this->record($team, $this->currentUser->id());
+        $this->record($team, $admin->id());
+        self::assertCount(1, $this->jobs($team));
         $this->assertJsonResponse($this->postJson($path . '/pause', ['generation' => $published['generation']]));
 
         $outbox = static::getContainer()->get(WorkflowEventOutbox::class);
