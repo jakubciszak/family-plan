@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Allowance\Application\Handler;
 
 use App\Allowance\Application\Command\CloseWeekCommand;
+use App\Allowance\Application\Service\FinancialWorkflowEvents;
 use App\Allowance\Application\Service\WeeklyPoints;
 use App\Allowance\Domain\Entity\WeekClosure;
 use App\Allowance\Domain\Repository\AllowanceRuleRepositoryInterface;
@@ -29,7 +30,8 @@ final readonly class CloseWeekHandler
         private WeeklyPoints $points,
         private MoneyLedger $ledger,
         private ClockInterface $clock,
-        private PointsWriteTransaction $pointsWrites
+        private PointsWriteTransaction $pointsWrites,
+        private ?FinancialWorkflowEvents $workflowEvents = null,
     ) {
     }
 
@@ -85,5 +87,6 @@ final readonly class CloseWeekHandler
             $transactionId,
             $this->clock
         ));
+        $this->workflowEvents?->record('allowance.week_closed', $teamId, $userId);
     }
 }

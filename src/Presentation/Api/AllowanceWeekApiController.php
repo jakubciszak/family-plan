@@ -77,7 +77,7 @@ class AllowanceWeekApiController extends AbstractController
         $member = Uuid::fromString($request->userId);
         $this->access->adminTeamFor($caller, $member);
 
-        $this->commandBus->dispatch(new ReopenWeekCommand($member->value(), $request->weekStart));
+        $this->commandBus->dispatch(new ReopenWeekCommand($member->value(), $request->weekStart, $caller->value()));
 
         return $this->json($this->weeks->of($member, WeekStart::fromString($request->weekStart)));
     }

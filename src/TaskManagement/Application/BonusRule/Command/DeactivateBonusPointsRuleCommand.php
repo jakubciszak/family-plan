@@ -7,7 +7,8 @@ namespace App\TaskManagement\Application\BonusRule\Command;
 final readonly class DeactivateBonusPointsRuleCommand
 {
     public function __construct(
-        public string $id
+        public string $id,
+        public ?string $actorId = null,
     ) {
     }
 }

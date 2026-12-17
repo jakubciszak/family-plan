@@ -8,6 +8,8 @@ use App\Allowance\Domain\Entity\Payout;
 use App\Allowance\Domain\Repository\PayoutRepositoryInterface;
 use App\Allowance\Domain\ValueObject\PayoutStatus;
 use App\Shared\Domain\ValueObject\Uuid;
+use Doctrine\DBAL\LockMode;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrinePayoutRepository implements PayoutRepositoryInterface
@@ -16,9 +18,13 @@ final readonly class DoctrinePayoutRepository implements PayoutRepositoryInterfa
     {
     }
 
-    public function find(Uuid $id): ?Payout
+    public function find(Uuid $id, bool $forSettlement = false): ?Payout
     {
-        return $this->entityManager->getRepository(Payout::class)->find($id->value());
+        $lock = $forSettlement && $this->entityManager->getConnection()->getDatabasePlatform() instanceof PostgreSQLPlatform
+            ? LockMode::PESSIMISTIC_WRITE
+            : null;
+
+        return $this->entityManager->find(Payout::class, $id->value(), $lock);
     }
 
     public function awaitingConfirmation(Uuid $userId): array

@@ -41,6 +41,11 @@ final readonly class Households
     /**
      * The team through which an admin looks after a member, if there is one.
      */
+    public function isAdminFor(Uuid $admin, Uuid $member, Uuid $team): bool
+    {
+        return $this->memberships->isAdmin($admin, $team) && $this->memberships->isMember($member, $team);
+    }
+
     public function sharedWithAdmin(Uuid $adminId, Uuid $memberId): ?Uuid
     {
         foreach ($this->orderedMemberships($memberId) as $membership) {

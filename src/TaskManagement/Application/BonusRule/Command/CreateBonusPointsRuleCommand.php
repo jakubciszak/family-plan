@@ -13,7 +13,8 @@ final readonly class CreateBonusPointsRuleCommand
         public string $description,
         public int $bonusPoints,
         public string $ruleType,
-        public array $ruleConfig
+        public array $ruleConfig,
+        public ?string $actorId = null,
     ) {
     }
 }

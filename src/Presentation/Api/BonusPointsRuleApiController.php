@@ -60,6 +60,17 @@ class BonusPointsRuleApiController extends AbstractController
         }
     }
 
+    private function assertRuleAdmin(string $id): void
+    {
+        $rule = $this->ruleRepository->findById(Uuid::fromString($id));
+
+        if ($rule === null) {
+            throw $this->createNotFoundException('Bonus rule not found');
+        }
+
+        $this->assertTeamAdmin($rule->teamId());
+    }
+
     #[Route('', name: 'list', methods: ['GET'])]
     #[OA\Get(
         path: '/api/bonus-rules',
@@ -231,7 +242,8 @@ class BonusPointsRuleApiController extends AbstractController
             $request->description,
             $request->bonusPoints,
             $request->ruleType,
-            $request->ruleConfig
+            $request->ruleConfig,
+            $this->currentUserId()->value(),
         );
 
         try {
@@ -291,13 +303,16 @@ class BonusPointsRuleApiController extends AbstractController
         string $id,
         #[MapRequestPayload] UpdateBonusRuleRequest $request
     ): JsonResponse {
+        $this->assertRuleAdmin($id);
+
         $command = new UpdateBonusPointsRuleCommand(
             $id,
             $request->name,
             $request->description,
             $request->bonusPoints,
             $request->ruleType,
-            $request->ruleConfig
+            $request->ruleConfig,
+            $this->currentUserId()->value(),
         );
 
         try {
@@ -334,7 +349,8 @@ class BonusPointsRuleApiController extends AbstractController
     )]
     public function activate(string $id): JsonResponse
     {
-        $this->commandBus->dispatch(new ActivateBonusPointsRuleCommand($id));
+        $this->assertRuleAdmin($id);
+        $this->commandBus->dispatch(new ActivateBonusPointsRuleCommand($id, $this->currentUserId()->value()));
 
         return $this->json(['message' => 'Rule activated successfully']);
     }
@@ -357,7 +373,8 @@ class BonusPointsRuleApiController extends AbstractController
     )]
     public function deactivate(string $id): JsonResponse
     {
-        $this->commandBus->dispatch(new DeactivateBonusPointsRuleCommand($id));
+        $this->assertRuleAdmin($id);
+        $this->commandBus->dispatch(new DeactivateBonusPointsRuleCommand($id, $this->currentUserId()->value()));
 
         return $this->json(['message' => 'Rule deactivated successfully']);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\PointsManagement\Domain\Service;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventOutbox;
 use App\PointsManagement\Domain\Entity\Account;
 use App\PointsManagement\Domain\Entity\Entry;
 use App\PointsManagement\Domain\Entity\UserWallet;
@@ -24,7 +25,8 @@ final readonly class PointsLedger
         private EntryRepositoryInterface $entries,
         private UserWalletRepositoryInterface $wallets,
         private ClockInterface $clock,
-        private ?PointsWriteTransaction $transactions = null
+        private ?PointsWriteTransaction $transactions = null,
+        private ?WorkflowEventOutbox $workflowEvents = null,
     ) {
     }
 
@@ -36,9 +38,10 @@ final readonly class PointsLedger
         string $description,
         ?Uuid $reference = null,
         ?string $periodKey = null,
-        ?DateTimeImmutable $bookedAt = null
+        ?DateTimeImmutable $bookedAt = null,
+        ?Uuid $issuingTeam = null,
     ): void {
-        $this->write($userId, function () use ($userId, $kind, $amount, $source, $description, $reference, $periodKey, $bookedAt): void {
+        $this->write($userId, function () use ($userId, $kind, $amount, $source, $description, $reference, $periodKey, $bookedAt, $issuingTeam): void {
             $account = $this->accountFor($userId, $kind);
             if ($reference !== null && $periodKey !== null
                 && $this->entries->existsFor($account->id(), $reference, $periodKey)) {
@@ -47,8 +50,14 @@ final readonly class PointsLedger
 
             $this->record($userId, $account, Entry::record(
                 Uuid::generate(), $account->id(), $amount, $source, $description,
-                $bookedAt ?? $this->clock->now(), $reference, $periodKey
+                $bookedAt ?? $this->clock->now(), $reference, $periodKey, issuingTeamId: $issuingTeam,
             ));
+            if ($issuingTeam !== null && $amount > 0) {
+                $this->workflowEvents?->record('points.awarded', $issuingTeam, $userId);
+            }
+            if ($issuingTeam !== null && $source === EntrySource::ADJUSTMENT && $kind === AccountKind::BONUSES && $periodKey === 'taken-back') {
+                $this->workflowEvents?->record('points.bonus_revoked', $issuingTeam, $userId);
+            }
         });
     }
 
@@ -81,6 +90,7 @@ final readonly class PointsLedger
                 $day, issuingTeamId: $teamId, recordedBy: $actor,
             );
             $this->record($userId, $account, $entry);
+            $this->workflowEvents?->record('points.deducted', $teamId, $userId);
 
             return $entry;
         });
@@ -96,7 +106,7 @@ final readonly class PointsLedger
         $account->post($entry, $this->clock);
         $this->entries->save($entry);
         $this->accounts->save($account);
-        $this->refreshSummary($userId);
+        $this->refreshSummary($userId, $entry->issuingTeamId());
     }
 
     /**
@@ -146,7 +156,8 @@ final readonly class PointsLedger
             sprintf('Taken back: %s', $entry->description()),
             $entry->id(),
             'taken-back',
-            $entry->bookedAt()
+            $entry->bookedAt(),
+            $entry->issuingTeamId(),
         );
 
         return true;
@@ -211,18 +222,19 @@ final readonly class PointsLedger
     /**
      * The wallet is the summary account: its balance is the sum of the detail accounts.
      */
-    private function refreshSummary(Uuid $userId): void
+    private function refreshSummary(Uuid $userId, ?Uuid $issuingTeam): void
     {
         $total = array_sum($this->balances($userId));
 
         $wallet = $this->wallets->findByUserId($userId);
 
-        if ($wallet === null) {
-            $wallet = UserWallet::create(Uuid::generate(), $userId, $this->clock);
-        }
-
+        $newWallet = $wallet === null;
+        $wallet ??= UserWallet::create(Uuid::generate(), $userId, $this->clock);
         $wallet->summarise($total, $this->clock);
-
         $this->wallets->save($wallet);
+
+        if ($newWallet && $issuingTeam !== null) {
+            $this->workflowEvents?->record('points.wallet_created', $issuingTeam, $userId);
+        }
     }
 }

@@ -51,6 +51,13 @@ final readonly class AllowanceAccess
         return $teamId;
     }
 
+    public function assertTeamAdminFor(Uuid $caller, Uuid $member, Uuid $team): void
+    {
+        if (!$this->households->isAdminFor($caller, $member, $team)) {
+            throw new UnauthorizedTeamActionException('Only an admin of the issuing team can perform this action');
+        }
+    }
+
     public function assertSelf(Uuid $caller, Uuid $owner): void
     {
         if (!$caller->equals($owner)) {
