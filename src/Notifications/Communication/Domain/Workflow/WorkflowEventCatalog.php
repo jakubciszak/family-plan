@@ -28,6 +28,7 @@ final class WorkflowEventCatalog
         ],
         'points' => [
             'points.awarded',
+            'points.deducted',
             'points.bonus_revoked',
             'points.wallet_created',
             'bonus_rule.created',
@@ -109,6 +110,17 @@ final class WorkflowEventCatalog
     public static function events(): array
     {
         return array_merge(...array_values(self::GROUPS));
+    }
+
+    /** @return list<string> Events with a real, transactionally scoped source. */
+    public static function liveEvents(): array
+    {
+        return [];
+    }
+
+    public static function isLive(string $id): bool
+    {
+        return in_array($id, self::liveEvents(), true);
     }
 
     public static function contains(mixed $id): bool

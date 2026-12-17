@@ -76,10 +76,11 @@ export default function CommunicationWorkflows({ teamId, onDirtyChange }) {
     }, [dirty, onDirtyChange]);
 
     const publication = selected ? publications[selected.id] : null;
-    const startsOnEvent = draft.graph.nodes.some(({ kind }) => kind === 'event');
+    const eventCode = draft.graph.nodes.find(({ kind }) => kind === 'event')?.value;
+    const eventUnavailable = Boolean(eventCode && !catalog?.liveEvents?.includes(eventCode));
 
     const changePublication = async (action) => {
-        if (busy || !selected || (action === 'publish' && (startsOnEvent || dirty || !window.confirm(tr('confirmPublish'))))) return;
+        if (busy || !selected || (action === 'publish' && (eventUnavailable || dirty || !window.confirm(tr('confirmPublish'))))) return;
         setBusy(true);
         setStatus(null);
         try {
@@ -179,9 +180,9 @@ export default function CommunicationWorkflows({ teamId, onDirtyChange }) {
                                 <strong>{publication?.active
                                     ? t('communicationWorkflows.liveRevision', { revision: publication.revision })
                                     : tr(publication ? 'pausedRevision' : 'notPublished')}</strong>
-                                <p>{tr('liveHint')}</p>
+                                <p>{tr(eventUnavailable ? 'eventUnavailable' : 'liveHint')}</p>
                                 <div className="communication-workflows-actions">
-                                    <button type="button" disabled={!selected || dirty || startsOnEvent || (publication?.active && selected.revision === publication.revision)}
+                                    <button type="button" disabled={!selected || dirty || eventUnavailable || (publication?.active && selected.revision === publication.revision)}
                                         onClick={() => changePublication('publish')}>{tr('publish')}</button>
                                     {publication?.active && <button type="button" onClick={() => changePublication('pause')}>{tr('pause')}</button>}
                                 </div>
