@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TeamManagement\Application\Handler;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Application\Command\UpdateTeamCommand;
 use App\TeamManagement\Domain\Exception\TeamNotFoundException;
@@ -18,7 +19,8 @@ final class UpdateTeamHandler
 {
     public function __construct(
         private readonly TeamRepositoryInterface $teamRepository,
-        private readonly TeamMembershipRepositoryInterface $memberships
+        private readonly TeamMembershipRepositoryInterface $memberships,
+        private readonly ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -38,10 +40,15 @@ final class UpdateTeamHandler
             throw new UnauthorizedTeamActionException('Only team admins can update team details');
         }
         
-        // Update team
-        $team->updateName(TeamName::fromString($command->name));
-        $team->updateDescription($command->description);
-        
-        $this->teamRepository->save($team);
+        $name = TeamName::fromString($command->name);
+        if ($team->name()->value() === $name->value() && $team->description() === $command->description) {
+            return;
+        }
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($team, $name, $command, $teamId, $updatedBy): void {
+            $team->updateName($name);
+            $team->updateDescription($command->description);
+            $this->teamRepository->save($team);
+            $this->workflowEvents?->forMember('team.updated', $teamId, $updatedBy);
+        });
     }
 }

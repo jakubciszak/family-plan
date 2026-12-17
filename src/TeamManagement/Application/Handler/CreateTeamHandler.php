@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\TeamManagement\Application\Handler;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Application\Command\CreateTeamCommand;
 use App\TeamManagement\Domain\Entity\Team;
@@ -18,7 +19,8 @@ final class CreateTeamHandler
 {
     public function __construct(
         private readonly TeamRepositoryInterface $teamRepository,
-        private readonly TeamMembershipRepositoryInterface $memberships
+        private readonly TeamMembershipRepositoryInterface $memberships,
+        private readonly ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -34,8 +36,10 @@ final class CreateTeamHandler
             $createdBy
         );
         
-        $this->teamRepository->save($team);
-        
-        $this->memberships->join($teamId, $createdBy, TeamRole::admin());
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($team, $teamId, $createdBy): void {
+            $this->teamRepository->save($team);
+            $this->memberships->join($teamId, $createdBy, TeamRole::admin());
+            $this->workflowEvents?->forMember('team.created', $teamId, $createdBy);
+        });
     }
 }

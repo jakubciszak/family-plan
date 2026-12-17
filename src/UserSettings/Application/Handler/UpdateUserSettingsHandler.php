@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserSettings\Application\Handler;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\UserSettings\Application\Command\UpdateUserSettingsCommand;
 use App\UserSettings\Domain\Entity\UserSettings;
@@ -17,7 +18,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 final readonly class UpdateUserSettingsHandler
 {
     public function __construct(
-        private UserSettingsRepositoryInterface $userSettingsRepository
+        private UserSettingsRepositoryInterface $userSettingsRepository,
+        private ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -41,7 +43,15 @@ final readonly class UpdateUserSettingsHandler
             $settings = UserSettings::create($userId);
         }
         
-        $settings->updatePreference($preference);
-        $this->userSettingsRepository->save($settings);
+        $notificationPreference = $preference->type()->equals(PreferenceType::notificationEvents());
+        $changed = $notificationPreference
+            && $settings->getPreferenceByType(PreferenceType::notificationEvents()) != $preference;
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($settings, $preference, $changed, $userId): void {
+            $settings->updatePreference($preference);
+            $this->userSettingsRepository->save($settings);
+            if ($changed) {
+                $this->workflowEvents?->forSelf('notification.preferences_changed', $userId);
+            }
+        });
     }
 }

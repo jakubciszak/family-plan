@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\TeamManagement\Domain\Repository\TeamMembershipRepositoryInterface;
 use App\UserManagement\Domain\Entity\User;
@@ -21,6 +22,7 @@ final readonly class TeamMemberPhoneNumberApiController
     public function __construct(
         private TeamMembershipRepositoryInterface $memberships,
         private UserRepositoryInterface $users,
+        private ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -59,7 +61,14 @@ final readonly class TeamMemberPhoneNumberApiController
             return new JsonResponse(['error' => 'invalid_phone'], 422);
         }
 
-        if (!$this->users->addPhoneNumberIfMissing($member, $number)) {
+        $saved = WorkflowPeopleEvents::during($this->workflowEvents, function () use ($team, $member, $number): bool {
+            if (!$this->users->addPhoneNumberIfMissing($member, $number)) {
+                return false;
+            }
+            $this->workflowEvents?->forMember('user.phone_updated', $team, $member);
+            return true;
+        });
+        if (!$saved) {
             return new JsonResponse(['error' => 'phone_already_set'], 409);
         }
 

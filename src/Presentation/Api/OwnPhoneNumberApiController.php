@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Notifications\Communication\Application\Service\GuardianSmsPolicy;
 use App\UserManagement\Domain\Entity\User;
 use App\UserManagement\Domain\Repository\UserRepositoryInterface;
@@ -18,8 +19,11 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_USER')]
 final readonly class OwnPhoneNumberApiController
 {
-    public function __construct(private UserRepositoryInterface $users, private GuardianSmsPolicy $guardianSms)
-    {
+    public function __construct(
+        private UserRepositoryInterface $users,
+        private GuardianSmsPolicy $guardianSms,
+        private ?WorkflowPeopleEvents $workflowEvents = null,
+    ) {
     }
 
     #[Route('', name: 'get', methods: ['GET'])]
@@ -58,8 +62,13 @@ final readonly class OwnPhoneNumberApiController
             return new JsonResponse(['error' => 'not_found'], 404);
         }
 
-        $account->updatePhoneNumber($number);
-        $this->users->save($account);
+        if ($account->phoneNumber() !== $number) {
+            WorkflowPeopleEvents::during($this->workflowEvents, function () use ($account, $number): void {
+                $account->updatePhoneNumber($number);
+                $this->users->save($account);
+                $this->workflowEvents?->forSelf('user.phone_updated', $account->id());
+            });
+        }
 
         return $this->reply($account);
     }

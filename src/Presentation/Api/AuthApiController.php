@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Presentation\Api\Dto\Auth\RegisterUserRequest;
 use App\Presentation\Api\Dto\Auth\ChangePasswordRequest;
 use App\Shared\Domain\ValueObject\Uuid;
@@ -35,7 +36,8 @@ class AuthApiController extends AbstractController
         private readonly UserRepositoryInterface $userRepository,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly DefaultTeamProvisioner $defaultTeam,
-        private readonly bool $requireEmailActivation = true
+        private readonly bool $requireEmailActivation = true,
+        private readonly ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
     #[Route('/login', name: 'login', methods: ['POST'])]
@@ -210,6 +212,7 @@ class AuthApiController extends AbstractController
         TokenStorageInterface $tokenStorage,
         RememberMeHandlerInterface $rememberMeHandler
     ): JsonResponse {
+        $user = $tokenStorage->getToken()?->getUser();
         $tokenStorage->setToken(null);
         $rememberMeHandler->clearRememberMeCookie();
 
@@ -217,6 +220,9 @@ class AuthApiController extends AbstractController
             $request->getSession()->invalidate();
         }
 
+        if ($user instanceof User) {
+            $this->workflowEvents?->sessionEvent('user.logged_out', $user->id());
+        }
         return $this->json([
             'message' => 'Logout successful'
         ]);
@@ -272,13 +278,15 @@ class AuthApiController extends AbstractController
                 $request->phoneNumber
             );
 
-            ($this->registerUserHandler)($command);
-
-            $this->defaultTeam->provisionFor(
-                Uuid::fromString($id),
-                Email::fromString($request->email),
-                $request->inviteToken
-            );
+            WorkflowPeopleEvents::during($this->workflowEvents, function () use ($command, $request, $id): void {
+                ($this->registerUserHandler)($command);
+                $userId = Uuid::fromString($id);
+                $this->defaultTeam->provisionFor($userId, Email::fromString($request->email), $request->inviteToken);
+                $this->workflowEvents?->forSelf('user.registered', $userId);
+                if (!$this->requireEmailActivation) {
+                    $this->workflowEvents?->forSelf('user.activated', $userId);
+                }
+            });
 
             return $this->json([
                 'message' => $this->requireEmailActivation
@@ -330,8 +338,11 @@ class AuthApiController extends AbstractController
             );
         }
 
-        $user->changePassword($this->passwordHasher->hashPassword($user, $request->newPassword));
-        $this->userRepository->save($user);
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($user, $request): void {
+            $user->changePassword($this->passwordHasher->hashPassword($user, $request->newPassword));
+            $this->userRepository->save($user);
+            $this->workflowEvents?->forSelf('user.password_changed', $user->id());
+        });
 
         return $this->json(['message' => 'Password changed successfully']);
     }
@@ -385,8 +396,11 @@ class AuthApiController extends AbstractController
                 ], Response::HTTP_OK);
             }
 
-            $user->activate($token);
-            $this->userRepository->save($user);
+            WorkflowPeopleEvents::during($this->workflowEvents, function () use ($user, $token): void {
+                $user->activate($token);
+                $this->userRepository->save($user);
+                $this->workflowEvents?->forSelf('user.activated', $user->id());
+            });
 
             return $this->json([
                 'message' => 'Account activated successfully'

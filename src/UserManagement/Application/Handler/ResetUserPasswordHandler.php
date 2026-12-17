@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\UserManagement\Application\Handler;
 
+use App\Notifications\Communication\Application\Service\WorkflowPeopleEvents;
 use App\Shared\Domain\ValueObject\Uuid;
 use App\UserManagement\Application\Command\ResetUserPasswordCommand;
 use App\UserManagement\Domain\Exception\PasswordTooShort;
@@ -17,7 +18,8 @@ final readonly class ResetUserPasswordHandler
 {
     public function __construct(
         private UserRepositoryInterface $userRepository,
-        private UserPasswordHasherInterface $passwordHasher
+        private UserPasswordHasherInterface $passwordHasher,
+        private ?WorkflowPeopleEvents $workflowEvents = null,
     ) {
     }
 
@@ -33,8 +35,10 @@ final readonly class ResetUserPasswordHandler
             throw new UserNotFound();
         }
 
-        $user->changePassword($this->passwordHasher->hashPassword($user, $command->newPassword));
-
-        $this->userRepository->save($user);
+        WorkflowPeopleEvents::during($this->workflowEvents, function () use ($user, $command): void {
+            $user->changePassword($this->passwordHasher->hashPassword($user, $command->newPassword));
+            $this->userRepository->save($user);
+            $this->workflowEvents?->forSelf('user.password_changed', $user->id());
+        });
     }
 }
