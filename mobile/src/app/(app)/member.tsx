@@ -52,7 +52,8 @@ export default function MemberScreen() {
   const [celebrating, setCelebrating] = useState(false);
   const endCelebration = useCallback(() => setCelebrating(false), []);
   const [revision, setRevision] = useState(0);
-  const [focusDate, setFocusDate] = useState<{ date: string } | null>(null);
+  const [deductionFocus, setDeductionFocus] = useState<{ userId: string; date: string; sequence: number } | null>(null);
+  const calendarFocus = deductionFocus?.userId === id ? deductionFocus : null;
   const [refreshing, setRefreshing] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -160,10 +161,16 @@ export default function MemberScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
       >
         <PointDeduction key={'deduct-' + id} userId={id} onSaved={(date) => {
-          setFocusDate({ date });
-          setRevision((value) => value + 1);
+          setDeductionFocus((previous) => ({ userId: id, date, sequence: (previous?.sequence ?? 0) + 1 }));
         }} />
-        <PointsCalendar key={id} userId={id} canManage revision={revision} focusDate={focusDate} onChanged={load} />
+        <PointsCalendar
+          key={`${id}:${calendarFocus?.sequence ?? 0}`}
+          userId={id}
+          canManage
+          revision={revision}
+          initialFocusDate={calendarFocus?.date}
+          onChanged={load}
+        />
         <SectionHeading title={t('tasks.approvalSection')} icon="thumb-up-outline" />
         {waiting.length ? (
           waiting.map((execution) =>

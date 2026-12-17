@@ -33,20 +33,23 @@ export default function PointsCalendar({
   revision = 0,
   title,
   onChanged,
-  focusDate,
+  initialFocusDate,
 }: {
   userId?: string;
   title?: string;
   canManage?: boolean;
   revision?: number;
   onChanged?: () => Promise<void>;
-  focusDate?: { date: string } | null;
+  initialFocusDate?: string;
 }) {
   const { t, i18n } = useTranslation();
   const { theme } = useAppTheme();
   const p = theme.palette;
   const gesture = useRef<{ x: number; y: number } | null>(null);
-  const [weekStart, setWeekStart] = useState(currentMonday);
+  const [weekStart, setWeekStart] = useState(() => {
+    if (!initialFocusDate) return currentMonday();
+    return shiftDay(initialFocusDate, -((new Date(`${initialFocusDate}T12:00:00`).getDay() + 6) % 7));
+  });
   const [week, setWeek] = useState<CalendarWeek | null>(null);
   const [day, setDay] = useState<CalendarDay | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -80,10 +83,18 @@ export default function PointsCalendar({
   }, [userId]);
 
   useEffect(() => {
-    if (!focusDate) return;
-    setWeekStart(focusDate.date);
-    void openDay(focusDate.date);
-  }, [focusDate, openDay]);
+    if (!initialFocusDate) return;
+    let active = true;
+    void readDay(initialFocusDate, userId).then(
+      (result) => {
+        if (active) setDay(result);
+      },
+      () => {
+        if (active) setError(true);
+      },
+    );
+    return () => { active = false; };
+  }, [initialFocusDate, userId]);
 
   const change = async (action: () => Promise<unknown>) => {
     setBusy(true);
