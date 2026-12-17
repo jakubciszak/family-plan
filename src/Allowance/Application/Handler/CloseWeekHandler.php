@@ -14,6 +14,7 @@ use App\Allowance\Domain\Service\MoneyLedger;
 use App\Allowance\Domain\ValueObject\AccountRef;
 use App\Allowance\Domain\ValueObject\TransactionType;
 use App\Allowance\Domain\ValueObject\WeekStart;
+use App\PointsManagement\Domain\Repository\PointsWriteTransaction;
 use App\Shared\Domain\Clock\ClockInterface;
 use App\Shared\Domain\ValueObject\Uuid;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
@@ -27,7 +28,8 @@ final readonly class CloseWeekHandler
         private AllowanceCalculator $calculator,
         private WeeklyPoints $points,
         private MoneyLedger $ledger,
-        private ClockInterface $clock
+        private ClockInterface $clock,
+        private PointsWriteTransaction $pointsWrites
     ) {
     }
 
@@ -36,7 +38,14 @@ final readonly class CloseWeekHandler
         $userId = Uuid::fromString($command->userId);
         $teamId = Uuid::fromString($command->teamId);
         $week = WeekStart::fromString($command->weekStart);
+        $actor = Uuid::fromString($command->closedBy);
 
+        // A deduction and closing the same member's week must not read past one another.
+        $this->pointsWrites->forUser($userId, fn () => $this->close($userId, $teamId, $week, $actor));
+    }
+
+    private function close(Uuid $userId, Uuid $teamId, WeekStart $week, Uuid $actor): void
+    {
         if ($this->closures->find($userId, $week) !== null) {
             throw new \DomainException('This week has already been closed');
         }
@@ -47,7 +56,7 @@ final readonly class CloseWeekHandler
 
         $settlement = $this->calculator->settle(
             $this->rules->ofTeam($teamId),
-            $this->points->of($userId, $week)
+            $this->points->of($userId, $week, $teamId)
         );
 
         $transactionId = null;
@@ -72,7 +81,7 @@ final readonly class CloseWeekHandler
             $userId,
             $week,
             $settlement,
-            Uuid::fromString($command->closedBy),
+            $actor,
             $transactionId,
             $this->clock
         ));

@@ -71,7 +71,7 @@ class Account
 
     public function balance(): PointsBalance
     {
-        return PointsBalance::fromInt($this->balance);
+        return PointsBalance::booked($this->balance);
     }
 
     public function createdAt(): DateTimeImmutable

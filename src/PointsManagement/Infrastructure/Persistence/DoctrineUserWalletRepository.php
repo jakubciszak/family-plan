@@ -9,6 +9,7 @@ use App\PointsManagement\Domain\Repository\UserWalletRepositoryInterface;
 use App\Shared\Domain\ValueObject\Uuid;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use Doctrine\ORM\Query;
 
 /**
  * Doctrine implementation of UserWalletRepository
@@ -36,7 +37,8 @@ final readonly class DoctrineUserWalletRepository implements UserWalletRepositor
 
     public function findByUserId(Uuid $userId): ?UserWallet
     {
-        return $this->repository->findOneBy(['userId' => $userId]);
+        return $this->repository->createQueryBuilder('w')->where('w.userId = :user')->setParameter('user', $userId)
+            ->getQuery()->setHint(Query::HINT_REFRESH, true)->getOneOrNullResult();
     }
 
     public function delete(UserWallet $wallet): void

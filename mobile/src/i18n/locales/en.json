@@ -1,4 +1,17 @@
 {
+  "deduction": {
+    "title": "Deduct points",
+    "group": "Group",
+    "chooseGroup": "Choose a group",
+    "amount": "Points to deduct (1–10,000)",
+    "reason": "Reason",
+    "save": "Save deduction",
+    "saved": "Point deduction saved.",
+    "closed": "This week is already settled.",
+    "conflict": "No new deduction was recorded. Check the history before trying again.",
+    "error": "Could not confirm the save. Retrying this same entry will not deduct points twice.",
+    "history": "Point deduction: {{reason}}"
+  },
   "app": {
     "title": "Family Plan",
     "welcome": "Welcome, {{name}}"

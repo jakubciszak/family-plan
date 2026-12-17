@@ -9,6 +9,7 @@ use App\PointsManagement\Domain\Entity\Entry;
 use App\PointsManagement\Domain\Entity\UserWallet;
 use App\PointsManagement\Domain\Repository\AccountRepositoryInterface;
 use App\PointsManagement\Domain\Repository\EntryRepositoryInterface;
+use App\PointsManagement\Domain\Repository\PointsWriteTransaction;
 use App\PointsManagement\Domain\Repository\UserWalletRepositoryInterface;
 use App\PointsManagement\Domain\ValueObject\AccountKind;
 use App\PointsManagement\Domain\ValueObject\EntrySource;
@@ -22,7 +23,8 @@ final readonly class PointsLedger
         private AccountRepositoryInterface $accounts,
         private EntryRepositoryInterface $entries,
         private UserWalletRepositoryInterface $wallets,
-        private ClockInterface $clock
+        private ClockInterface $clock,
+        private ?PointsWriteTransaction $transactions = null
     ) {
     }
 
@@ -36,30 +38,91 @@ final readonly class PointsLedger
         ?string $periodKey = null,
         ?DateTimeImmutable $bookedAt = null
     ): void {
-        $account = $this->accountFor($userId, $kind);
+        $this->write($userId, function () use ($userId, $kind, $amount, $source, $description, $reference, $periodKey, $bookedAt): void {
+            $account = $this->accountFor($userId, $kind);
+            if ($reference !== null && $periodKey !== null
+                && $this->entries->existsFor($account->id(), $reference, $periodKey)) {
+                return;
+            }
 
-        if ($reference !== null && $periodKey !== null
-            && $this->entries->existsFor($account->id(), $reference, $periodKey)) {
-            return;
-        }
+            $this->record($userId, $account, Entry::record(
+                Uuid::generate(), $account->id(), $amount, $source, $description,
+                $bookedAt ?? $this->clock->now(), $reference, $periodKey
+            ));
+        });
+    }
 
-        $entry = Entry::record(
-            Uuid::generate(),
-            $account->id(),
-            $amount,
-            $source,
-            $description,
-            $bookedAt ?? $this->clock->now(),
-            $reference,
-            $periodKey
-        );
+    /** Repeat a submitted deduction without booking it twice. */
+    public function deduct(
+        Uuid $userId,
+        Uuid $teamId,
+        Uuid $actor,
+        Uuid $requestId,
+        int $amount,
+        string $reason,
+        DateTimeImmutable $day,
+        callable $beforeBooking,
+    ): Entry {
+        return $this->write($userId, function () use ($userId, $teamId, $actor, $requestId, $amount, $reason, $day, $beforeBooking): Entry {
+            $account = $this->accountFor($userId, AccountKind::TASKS);
+            $previous = $this->entries->find($requestId);
+            if ($previous !== null) {
+                if ($previous->belongsTo($account->id()) && $previous->source() === EntrySource::MANUAL_DEDUCTION
+                    && $previous->issuingTeamId()?->equals($teamId) && $previous->recordedBy()?->equals($actor)
+                    && $previous->amount() === $amount && $previous->description() === $reason) {
+                    return $previous;
+                }
+                throw new \DomainException('deduction_conflict');
+            }
 
+            $beforeBooking();
+            $entry = Entry::record(
+                $requestId, $account->id(), $amount, EntrySource::MANUAL_DEDUCTION, $reason,
+                $day, issuingTeamId: $teamId, recordedBy: $actor,
+            );
+            $this->record($userId, $account, $entry);
+
+            return $entry;
+        });
+    }
+
+    private function write(Uuid $userId, callable $operation): mixed
+    {
+        return $this->transactions === null ? $operation() : $this->transactions->forUser($userId, $operation);
+    }
+
+    private function record(Uuid $userId, Account $account, Entry $entry): void
+    {
         $account->post($entry, $this->clock);
-
         $this->entries->save($entry);
         $this->accounts->save($account);
-
         $this->refreshSummary($userId);
+    }
+
+    /**
+     * @param Uuid[]|null $teams null means the owner can see deductions from every group
+     * @return Entry[]
+     */
+    public function deductions(Uuid $userId, DateTimeImmutable $from, DateTimeImmutable $to, ?array $teams = null): array
+    {
+        $teamIds = $teams === null ? null : array_map(static fn (Uuid $team) => $team->value(), $teams);
+
+        return array_values(array_filter(
+            $this->between($userId, $from, $to, [AccountKind::TASKS]),
+            static fn (Entry $entry) => $entry->source() === EntrySource::MANUAL_DEDUCTION
+                && ($teamIds === null || in_array($entry->issuingTeamId()?->value(), $teamIds, true)),
+        ));
+    }
+
+    /** @param Uuid[]|null $teams */
+    public function deductFromDays(array $points, Uuid $userId, DateTimeImmutable $from, DateTimeImmutable $to, ?array $teams = null): array
+    {
+        foreach ($this->deductions($userId, $from, $to, $teams) as $entry) {
+            $day = $entry->bookedAt()->format('Y-m-d');
+            $points[$day] = ($points[$day] ?? 0) + $entry->amount();
+        }
+
+        return $points;
     }
 
     /**

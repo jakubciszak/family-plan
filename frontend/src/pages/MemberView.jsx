@@ -2,6 +2,7 @@ import React from 'react';
 import ReturnTaskDialog from '../components/ReturnTaskDialog';
 import { useTranslation } from 'react-i18next';
 import WeekCalendar from '../components/WeekCalendar';
+import PointDeduction from '../components/PointDeduction';
 import taskService from '../services/taskService';
 import { Button, Icon, CircularProgress } from '../components/md3';
 
@@ -10,6 +11,7 @@ function MemberView({ member, onBack }) {
     const [executions, setExecutions] = React.useState(null);
     const [error, setError] = React.useState(null);
     const [refreshToken, setRefreshToken] = React.useState(0);
+    const [focusDate, setFocusDate] = React.useState(null);
     const [toReject, setToReject] = React.useState(null);
 
     const load = React.useCallback(async () => {
@@ -75,7 +77,11 @@ function MemberView({ member, onBack }) {
                 </div>
             )}
 
-            <WeekCalendar userId={member.id} refreshToken={refreshToken} manage />
+            <PointDeduction key={'deduction-' + member.id} userId={member.id} onSaved={(date) => {
+                setFocusDate({ date });
+                setRefreshToken((value) => value + 1);
+            }} />
+            <WeekCalendar key={member.id} userId={member.id} refreshToken={refreshToken} focusDate={focusDate} manage />
 
             <section className="task-section" data-testid="member-awaiting">
                 <h3><Icon name="approve" size={20} />{t('tasks.approvalSection')}</h3>

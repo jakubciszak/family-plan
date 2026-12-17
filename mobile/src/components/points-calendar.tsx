@@ -1,6 +1,6 @@
 import Icon from '@/components/tasks/task-icon';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -33,12 +33,14 @@ export default function PointsCalendar({
   revision = 0,
   title,
   onChanged,
+  focusDate,
 }: {
   userId?: string;
   title?: string;
   canManage?: boolean;
   revision?: number;
   onChanged?: () => Promise<void>;
+  focusDate?: { date: string } | null;
 }) {
   const { t, i18n } = useTranslation();
   const { theme } = useAppTheme();
@@ -68,14 +70,20 @@ export default function PointsCalendar({
     }, [load, revision]),
   );
 
-  const openDay = async (date: string) => {
+  const openDay = useCallback(async (date: string) => {
     try {
       setDay(await readDay(date, userId));
       setError(false);
     } catch {
       setError(true);
     }
-  };
+  }, [userId]);
+
+  useEffect(() => {
+    if (!focusDate) return;
+    setWeekStart(focusDate.date);
+    void openDay(focusDate.date);
+  }, [focusDate, openDay]);
 
   const change = async (action: () => Promise<unknown>) => {
     setBusy(true);
@@ -313,8 +321,8 @@ export default function PointsCalendar({
               {!day?.tasks.length ? <Text>{t('week.nothingThatDay')}</Text> : null}
               {day?.tasks.map((task) => (
                 <View key={task.id}>
-                  <List.Item title={task.name} description={String(task.points)} />
-                  {canManage && !day.closed ? (
+                  <List.Item title={task.kind === 'point_deduction' ? t('deduction.history', { reason: task.name }) : task.name} description={String(task.points)} />
+                  {canManage && !day.closed && task.kind !== 'point_deduction' ? (
                     <View style={{ flexDirection: 'row' }}>
                       <Button
                         disabled={busy}

@@ -25,10 +25,10 @@ final readonly class WeeklyPoints
     /**
      * @return array<string, int>
      */
-    public function of(Uuid $userId, WeekStart $week): array
+    public function of(Uuid $userId, WeekStart $week, ?Uuid $team = null): array
     {
         return [
-            AccountKind::TASKS->value => array_sum($this->tasksPerDay($userId, $week)),
+            AccountKind::TASKS->value => array_sum($this->tasksPerDay($userId, $week, $team)),
             AccountKind::BONUSES->value => array_sum($this->bonusPerDay($userId, $week)),
         ];
     }
@@ -36,15 +36,17 @@ final readonly class WeeklyPoints
     /**
      * @return array<string, int>
      */
-    public function tasksPerDay(Uuid $userId, WeekStart $week): array
+    public function tasksPerDay(Uuid $userId, WeekStart $week, ?Uuid $team = null): array
     {
         $earned = $this->executions->findApprovedByUserSince($userId, $week->monday());
 
-        return array_filter(
+        $points = array_filter(
             DailyPoints::perDay($earned),
             static fn (string $day) => $day < $week->nextMonday()->format('Y-m-d'),
             ARRAY_FILTER_USE_KEY
         );
+
+        return $team === null ? $points : $this->ledger->deductFromDays($points, $userId, $week->monday(), $week->nextMonday(), [$team]);
     }
 
     /**

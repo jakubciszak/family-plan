@@ -62,6 +62,9 @@ services:
     App\PointsManagement\Domain\Repository\AccountRepositoryInterface:
         class: App\PointsManagement\Infrastructure\Persistence\DoctrineAccountRepository
 
+    App\PointsManagement\Domain\Repository\PointsWriteTransaction:
+        class: App\PointsManagement\Infrastructure\Persistence\DoctrinePointsWriteTransaction
+
     App\PointsManagement\Domain\Repository\EntryRepositoryInterface:
         class: App\PointsManagement\Infrastructure\Persistence\DoctrineEntryRepository
 

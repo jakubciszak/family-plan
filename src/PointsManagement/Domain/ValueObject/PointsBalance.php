@@ -14,10 +14,19 @@ final readonly class PointsBalance
     private function __construct(
         private int $value
     ) {
-        $this->validate($value);
     }
 
     public static function fromInt(int $value): self
+    {
+        if ($value < 0) {
+            throw new InvalidArgumentException('Points balance cannot be negative');
+        }
+
+        return new self($value);
+    }
+
+    /** Booked ledger balances can fall below zero after a manual deduction. */
+    public static function booked(int $value): self
     {
         return new self($value);
     }
@@ -58,13 +67,6 @@ final readonly class PointsBalance
     public function equals(self $other): bool
     {
         return $this->value === $other->value;
-    }
-
-    private function validate(int $value): void
-    {
-        if ($value < 0) {
-            throw new InvalidArgumentException('Points balance cannot be negative');
-        }
     }
 
     public function __toString(): string
