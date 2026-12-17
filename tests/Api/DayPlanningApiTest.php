@@ -369,6 +369,27 @@ final class DayPlanningApiTest extends ApiTestCase
         self::assertSame(404, $this->request('GET', '/events/'.$abandoned['id'].'/occurrences/single')->getStatusCode());
     }
 
+    public function testCalendarWorkflowRecordsOnlyTeamVisibleEventsAndNeverReplaysTheRequest(): void
+    {
+        $team = $this->team();
+        $owner = $this->currentUser;
+        $db = static::getContainer()->get('doctrine.dbal.default_connection');
+        $draft = WorkflowEventFixture::publish($db, $team, $owner->id(), 'calendar_event.created');
+        $this->create(['teamId' => $team, 'visibility' => 'PRIVATE']);
+        self::assertSame([], WorkflowEventFixture::recipients(static::getContainer()->get('doctrine.dbal.default_connection'), $draft));
+
+        $shared = $this->payload([
+            'teamId' => $team, 'visibility' => 'TEAM',
+            'schedule' => ['kind' => 'TIMED', 'localStart' => '2026-09-22T10:00', 'durationMinutes' => 60, 'timeZone' => 'Europe/Warsaw'],
+        ]);
+        $key = Uuid::generate()->value();
+        $first = $this->json('POST', '/events', $shared, 201, null, $key);
+        $retry = $this->request('POST', '/events', $shared, null, $key);
+        self::assertContains($retry->getStatusCode(), [200, 201]);
+        self::assertSame($first['id'], json_decode($retry->getContent(), true)['id']);
+        self::assertSame([$owner->id()->value()], WorkflowEventFixture::recipients(static::getContainer()->get('doctrine.dbal.default_connection'), $draft));
+    }
+
     private function team(): string
     {
         return $this->assertJsonResponse($this->postJson('/api/teams', ['name' => 'Calendar family', 'description' => null]), 201)['id'];

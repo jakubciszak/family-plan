@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Presentation\Api;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventMutation;
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventOutbox;
 use App\Notifications\Communication\Service\TaskActivityNotifier;
 use App\PointsManagement\Domain\Service\PointsLedger;
 use App\PointsManagement\Domain\ValueObject\AccountKind;
@@ -55,7 +57,9 @@ class TaskExecutionApiController extends AbstractController
         private readonly ClosedWeeksInterface $closedWeeks,
         private readonly PointsLedger $ledger,
         private readonly EntityManagerInterface $entityManager,
-        private readonly TaskActivityNotifier $taskNotifications
+        private readonly TaskActivityNotifier $taskNotifications,
+        private readonly ?WorkflowEventOutbox $workflowOutbox = null,
+        private readonly ?WorkflowEventMutation $workflowMutation = null,
     ) {
     }
 
@@ -75,7 +79,7 @@ class TaskExecutionApiController extends AbstractController
         $teamId = $this->teamOf($template);
         $this->assertCarries(ResponsibilityType::takeTask(), $teamId);
 
-        $execution = $this->handOver($template, $this->callerId(), $this->clock->now());
+        $execution = $this->handOver($template, $this->callerId(), $this->clock->now(), 'task_execution.taken');
 
         return $this->json($this->serialize($execution), Response::HTTP_CREATED);
     }
@@ -99,7 +103,7 @@ class TaskExecutionApiController extends AbstractController
         $template = $this->available($id);
         $member = $this->memberFrom($request, $this->teamOf($template));
 
-        $execution = $this->handOver($template, $member, $this->clock->now());
+        $execution = $this->handOver($template, $member, $this->clock->now(), 'task_execution.assigned');
 
         return $this->json($this->serialize($execution), Response::HTTP_CREATED);
     }
@@ -137,21 +141,28 @@ class TaskExecutionApiController extends AbstractController
             throw new \DomainException('That week has already been settled, so nothing more can be booked into it');
         }
 
-        $execution = $this->handOver($template, $member, $doneOn ?? $this->clock->now());
+        $change = function () use ($template, $member, $doneOn, $teamId): TaskExecution {
+            $execution = $this->handOver($template, $member, $doneOn ?? $this->clock->now());
 
-        $execution->complete($member, $this->clock, $doneOn);
-        $execution->approve($this->callerId(), $this->clock);
-        $this->executionRepository->save($execution);
+            $execution->complete($member, $this->clock, $doneOn);
+            $execution->approve($this->callerId(), $this->clock);
+            $this->executionRepository->save($execution);
 
-        $this->responsibilities->sign(
-            $this->callerId(),
-            ResponsibilityType::approveTask(),
-            $execution->id(),
-            $teamId
-        );
+            $this->responsibilities->sign(
+                $this->callerId(),
+                ResponsibilityType::approveTask(),
+                $execution->id(),
+                $teamId
+            );
 
-        $this->pointsAward->awardPoints($execution, $member);
-        $this->bonusPayout->settleFor($member);
+            $this->pointsAward->awardPoints($execution, $member);
+            $this->bonusPayout->settleFor($member);
+
+            return $execution;
+        };
+        $execution = $this->workflowMutation === null
+            ? $change()
+            : $this->workflowMutation->run('task_execution.booked', $teamId, [$member], $change);
 
         return $this->json($this->serialize($execution), Response::HTTP_CREATED);
     }
@@ -255,15 +266,23 @@ class TaskExecutionApiController extends AbstractController
             throw new \DomainException('That week has already been settled, so nothing more can be booked into it');
         }
 
-        $execution->complete($this->callerId(), $this->clock, $doneOn);
-        $this->executionRepository->save($execution);
+        $change = function () use ($execution, $doneOn, $teamId): bool {
+            if (in_array($execution->status()->value, ['completed', 'approved'], true)) {
+                return false;
+            }
+            $execution->complete($this->callerId(), $this->clock, $doneOn);
+            $this->executionRepository->save($execution);
 
-        $this->responsibilities->sign(
-            $this->callerId(),
-            ResponsibilityType::completeTask(),
-            $execution->id(),
-            $teamId
-        );
+            $this->responsibilities->sign(
+                $this->callerId(),
+                ResponsibilityType::completeTask(),
+                $execution->id(),
+                $teamId
+            );
+
+            return true;
+        };
+        $this->recordMutation('task_execution.completed', $teamId, $execution, $change);
 
         return $this->json($this->serialize($execution));
     }
@@ -300,21 +319,24 @@ class TaskExecutionApiController extends AbstractController
             throw new UnauthorizedTaskActionException('Nobody approves their own task');
         }
 
-        $execution->approve($this->callerId(), $this->clock);
-        $this->executionRepository->save($execution);
+        $change = function () use ($execution, $teamId): void {
+            $execution->approve($this->callerId(), $this->clock);
+            $this->executionRepository->save($execution);
 
-        $this->responsibilities->sign(
-            $this->callerId(),
-            ResponsibilityType::approveTask(),
-            $execution->id(),
-            $teamId
-        );
+            $this->responsibilities->sign(
+                $this->callerId(),
+                ResponsibilityType::approveTask(),
+                $execution->id(),
+                $teamId
+            );
 
-        $assignee = $execution->assignedUserId();
-        if ($assignee !== null) {
-            $this->pointsAward->awardPoints($execution, $assignee);
-            $this->bonusPayout->settleFor($assignee);
-        }
+            $assignee = $execution->assignedUserId();
+            if ($assignee !== null) {
+                $this->pointsAward->awardPoints($execution, $assignee);
+                $this->bonusPayout->settleFor($assignee);
+            }
+        };
+        $this->recordMutation('task_execution.approved', $teamId, $execution, $change);
 
         return $this->json($this->serialize($execution));
     }
@@ -343,8 +365,10 @@ class TaskExecutionApiController extends AbstractController
             throw new UnauthorizedTaskActionException('Nobody judges their own task');
         }
 
-        $execution->reject(trim($reason));
-        $this->executionRepository->save($execution);
+        $this->recordMutation('task_execution.rejected', $teamId, $execution, function () use ($execution, $reason): void {
+            $execution->reject(trim($reason));
+            $this->executionRepository->save($execution);
+        });
 
         return $this->json($this->serialize($execution));
     }
@@ -366,7 +390,14 @@ class TaskExecutionApiController extends AbstractController
             return $this->json(['error' => 'A finished task cannot be given back'], Response::HTTP_CONFLICT);
         }
 
-        $this->executionRepository->delete($execution);
+        $templateId = $execution->taskTemplateId();
+        $teamId = $templateId === null ? null : $this->taskTemplateRepository->findById($templateId)?->teamId();
+        $this->recordMutation('task_execution.abandoned', $teamId, $execution, function () use ($execution): void {
+            if (!$execution->isOpen()) {
+                throw new ConflictHttpException('A finished task cannot be given back');
+            }
+            $this->executionRepository->delete($execution);
+        });
         $this->taskNotifications->changed($execution, 'task_abandoned', 'Zadanie oddane do puli', sprintf('Zadanie „%s” zostało oddane do puli.', $execution->name()?->value()), true);
 
         return $this->json(null, Response::HTTP_NO_CONTENT);
@@ -401,10 +432,14 @@ class TaskExecutionApiController extends AbstractController
             throw new \DomainException('The day must be given as YYYY-MM-DD');
         }
 
-        $previousDay = $execution->earnedOn()->format('Y-m-d');
-        $execution->moveTo($day, $this->clock);
-        $this->executionRepository->save($execution);
-        if ($previousDay !== $day->format('Y-m-d')) {
+        $changed = $this->recordMutation('task_execution.rescheduled', $this->teamOf($this->templateOf($execution)), $execution, function () use ($execution, $day): bool {
+            $previousDay = $execution->earnedOn()->format('Y-m-d');
+            $execution->moveTo($day, $this->clock);
+            $this->executionRepository->save($execution);
+
+            return $previousDay !== $day->format('Y-m-d');
+        });
+        if ($changed) {
             $this->taskNotifications->changed($execution, 'task_corrected', 'Zmieniono datę zadania', sprintf('Data wykonania zadania „%s” została zmieniona na %s.', $execution->name()?->value(), $day->format('d.m.Y')));
         }
 
@@ -420,7 +455,10 @@ class TaskExecutionApiController extends AbstractController
     {
         $execution = $this->editableExecution($id);
 
-        $this->entityManager->wrapInTransaction(function () use ($execution): void {
+        $teamId = $this->teamOf($this->templateOf($execution));
+        $this->entityManager->wrapInTransaction(function () use ($execution, $teamId): void {
+            $this->entityManager->refresh($execution, LockMode::PESSIMISTIC_WRITE);
+            $execution->assertApproved();
             $points = $execution->points()?->value() ?? 0;
 
             if ($points !== 0) {
@@ -437,6 +475,9 @@ class TaskExecutionApiController extends AbstractController
             }
 
             $this->executionRepository->delete($execution);
+            if (($assignee = $execution->assignedUserId()) !== null) {
+                $this->workflowOutbox?->record('task_execution.deleted', $teamId, $assignee);
+            }
         });
         $this->taskNotifications->changed($execution, 'task_removed', 'Usunięto wykonanie zadania', sprintf('Wykonanie zadania „%s” zostało usunięte, a przyznane za nie punkty cofnięte.', $execution->name()?->value()));
 
@@ -553,9 +594,28 @@ class TaskExecutionApiController extends AbstractController
         return $member;
     }
 
-    private function handOver(TaskTemplate $template, Uuid $member, DateTimeImmutable $scheduledFor): TaskExecution
+    private function recordMutation(string $code, ?Uuid $team, TaskExecution $execution, callable $change): mixed
     {
-        return $this->entityManager->wrapInTransaction(function () use ($template, $member, $scheduledFor): TaskExecution {
+        if ($this->workflowOutbox === null || $team === null) {
+            return $change();
+        }
+
+        return $this->entityManager->wrapInTransaction(function () use ($code, $team, $execution, $change): mixed {
+            // Different requests can race to change the same execution. Read its committed state under lock.
+            $this->entityManager->refresh($execution, LockMode::PESSIMISTIC_WRITE);
+            $assignee = $execution->assignedUserId();
+            $result = $change();
+            if ($result !== false && $assignee !== null) {
+                $this->workflowOutbox->record($code, $team, $assignee);
+            }
+
+            return $result;
+        });
+    }
+
+    private function handOver(TaskTemplate $template, Uuid $member, DateTimeImmutable $scheduledFor, ?string $event = null): TaskExecution
+    {
+        return $this->entityManager->wrapInTransaction(function () use ($template, $member, $scheduledFor, $event): TaskExecution {
             $this->entityManager->refresh($template, LockMode::PESSIMISTIC_WRITE);
             $this->available($template->id()->value(), $scheduledFor);
 
@@ -578,6 +638,9 @@ class TaskExecutionApiController extends AbstractController
                 $execution->id(),
                 $this->teamOf($template)
             );
+            if ($event !== null) {
+                $this->workflowOutbox?->record($event, $this->teamOf($template), $member);
+            }
 
             return $execution;
         });

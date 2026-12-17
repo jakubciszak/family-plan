@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\SchoolTimetable\Application\Service;
 
+use App\Notifications\Communication\Infrastructure\Persistence\WorkflowEventMutation;
 use App\SchoolTimetable\Domain\Entity\SchoolAccount;
 use App\SchoolTimetable\Domain\Exception\TimetableException;
 use App\SchoolTimetable\Domain\Repository\SchoolAccountRepositoryInterface;
@@ -19,6 +20,7 @@ final readonly class SchoolAccounts
         private TimetableAccess $access,
         private SecretCipherInterface $cipher,
         private TimetableProviderInterface $provider,
+        private ?WorkflowEventMutation $workflowMutation = null,
     ) {
     }
 
@@ -121,8 +123,22 @@ final readonly class SchoolAccounts
             $wanted[(string) $studentId] = $userId === null ? null : strtolower($userId);
         }
 
-        $account->linkStudents($wanted);
-        $this->accounts->save($account);
+        $recipients = [];
+        foreach ($account->students() as $student) {
+            $newUserId = $wanted[$student->studentId] ?? null;
+            if ($newUserId !== null && $newUserId !== $student->userId) {
+                $recipients[] = Uuid::fromString($newUserId);
+            }
+        }
+        $save = function () use ($account, $wanted): void {
+            $account->linkStudents($wanted);
+            $this->accounts->save($account);
+        };
+        if ($this->workflowMutation !== null) {
+            $this->workflowMutation->run('school_timetable.student_linked', $team, $recipients, $save);
+        } else {
+            $save();
+        }
 
         return ['account' => $account->describe()];
     }
