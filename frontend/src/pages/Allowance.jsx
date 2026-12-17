@@ -321,7 +321,7 @@ function Allowance({ user }) {
 
                                 <PayoutForm
                                     wallet={memberWallet}
-                                    onOffer={(payout) => run(allowanceService.offerPayout({ ...payout, userId: memberId }))}
+                                    onOffer={(payout) => run(allowanceService.offerPayout({ ...payout, userId: memberId, teamId }))}
                                 />
                             </Section>
 

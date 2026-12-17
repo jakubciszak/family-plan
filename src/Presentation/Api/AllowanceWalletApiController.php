@@ -135,7 +135,8 @@ class AllowanceWalletApiController extends AbstractController
     {
         $caller = $this->caller();
         $member = Uuid::fromString($request->userId);
-        $team = $this->access->adminTeamFor($caller, $member);
+        $requestedTeam = $request->teamId === null ? null : Uuid::fromString($request->teamId);
+        $team = $this->access->payoutTeamFor($caller, $member, $requestedTeam);
 
         $this->commandBus->dispatch(new OfferPayoutCommand(
             Uuid::generate()->value(),
@@ -143,7 +144,7 @@ class AllowanceWalletApiController extends AbstractController
             $request->amount,
             $caller->value(),
             $request->note,
-            $team->value(),
+            $team?->value(),
         ));
 
         return $this->json($this->visibleWallet($member), Response::HTTP_CREATED);

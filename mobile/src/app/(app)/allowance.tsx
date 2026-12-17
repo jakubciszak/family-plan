@@ -206,6 +206,7 @@ export default function AllowanceScreen() {
             ) : tab === 'settle' ? (
               <SettleMembers
                 key={teamId}
+                teamId={teamId ?? undefined}
                 members={members}
                 wallets={wallets}
                 weeks={weeks}

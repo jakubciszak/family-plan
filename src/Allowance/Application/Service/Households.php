@@ -46,6 +46,19 @@ final readonly class Households
         return $this->memberships->isAdmin($admin, $team) && $this->memberships->isMember($member, $team);
     }
 
+    /** @return list<Uuid> */
+    public function teamsSharedWithAdmin(Uuid $admin, Uuid $member): array
+    {
+        $teams = [];
+        foreach ($this->memberships->ofUser($member) as $membership) {
+            if ($this->memberships->isAdmin($admin, $membership->teamId())) {
+                $teams[] = $membership->teamId();
+            }
+        }
+
+        return $teams;
+    }
+
     public function sharedWithAdmin(Uuid $adminId, Uuid $memberId): ?Uuid
     {
         foreach ($this->orderedMemberships($memberId) as $membership) {

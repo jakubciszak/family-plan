@@ -16,6 +16,7 @@ import { formatMoney, toMinorUnits } from '@/money';
 import WeekSummary from './week-summary';
 
 type Props = {
+  teamId?: string;
   members: Member[];
   weeks: Record<string, Week>;
   wallets: Record<string, PayoutSummary>;
@@ -25,6 +26,7 @@ type Props = {
 };
 
 export default function SettleMembers({
+  teamId,
   members,
   weeks,
   wallets,
@@ -127,7 +129,7 @@ export default function SettleMembers({
               <Button
                 mode="contained"
                 disabled={busy || free <= 0}
-                onPress={() => onChanged(() => offerPayout(member.userId, free))}
+                onPress={() => onChanged(() => offerPayout(member.userId, free, undefined, teamId))}
               >
                 {t('allowance.payEverything')}
               </Button>
@@ -166,7 +168,7 @@ export default function SettleMembers({
                 const minor = toMinorUnits(amount);
                 const who = paying;
                 setPaying(null);
-                if (who && minor !== null) onChanged(() => offerPayout(who, minor, note.trim()));
+                if (who && minor !== null) onChanged(() => offerPayout(who, minor, note.trim(), teamId));
               }}
             >
               {t('common.save')}
