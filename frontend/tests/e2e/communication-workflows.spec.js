@@ -201,16 +201,16 @@ test.describe('compact workflows navigation', () => {
     });
 });
 
-test('event catalog groups real product actions and marks event workflows simulation-only', async ({ page }) => {
+test('event catalog distinguishes preview-only triggers from live payout workflows', async ({ page }) => {
     await page.route('**/api/**', (route) => route.fulfill({ status: 404, json: {} }));
     await setupAuthenticatedSession(page, 'user');
     await page.route('**/api/teams', (route) => route.fulfill({ json: mockApiResponses.userTeams }));
     const item = { id: 'events-1', revision: 1, definition: { name: 'Events', graph: {
         nodes: [
             { id: 'start', kind: 'event', value: 'task_execution.completed', position: { x: 25, y: 120 } },
-            { id: 'end', kind: 'end', value: '', position: { x: 260, y: 120 } },
+            { id: 'message', kind: 'sms', value: 'Confirm the payout.', position: { x: 260, y: 120 } },
         ],
-        edges: [{ from: 'start', port: 'next', to: 'end' }],
+        edges: [{ from: 'start', port: 'next', to: 'message' }],
     } } };
     const catalog = {
         eventGroups: {
@@ -220,6 +220,7 @@ test('event catalog groups real product actions and marks event workflows simula
             people: ['user.logged_in'],
         },
         events: ['task_execution.completed', 'task_execution.taken', 'points.awarded', 'allowance.payout_confirmed', 'user.logged_in'],
+        liveEvents: ['allowance.payout_confirmed'],
         segments: ['active_members'],
     };
     await page.route('**/api/teams/team-1/communication-workflows', (route) =>
@@ -243,10 +244,17 @@ test('event catalog groups real product actions and marks event workflows simula
     await expect(events.locator('option[value="task_execution.taken"]')).toHaveText('Task taken');
     await expect(events.locator('option[value="points.awarded"]')).toHaveText('Points awarded');
     await expect(events.locator('option[value="user.logged_in"]')).toHaveText('Successful sign-in');
-    await expect(modal.getByText('Events can be saved and simulated. They do not trigger delivery yet.')).toBeVisible();
+    await expect(modal.getByText('This event does not yet have a live delivery source.', { exact: false })).toBeVisible();
     await events.selectOption({ label: 'Payout confirmed' });
     await modal.getByRole('button', { name: 'Close' }).last().click();
     await page.getByRole('button', { name: 'Save draft', exact: true }).click();
     await expect(page.getByText('Draft saved. Workflow is not active.')).toBeVisible();
-    await expect(publish).toBeDisabled();
+    await expect(publish).toBeEnabled();
+    await page.route('**/api/teams/team-1/communication-workflows/events-1/publish', async (route) => {
+        expect(route.request().postDataJSON()).toEqual({ revision: 2 });
+        await route.fulfill({ json: { draftId: 'events-1', revision: 2, generation: 'live-1', active: true } });
+    });
+    page.once('dialog', (dialog) => dialog.accept());
+    await publish.click();
+    await expect(page.getByText('Active revision 2')).toBeVisible();
 });

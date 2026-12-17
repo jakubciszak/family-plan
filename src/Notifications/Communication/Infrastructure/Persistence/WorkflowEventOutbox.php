@@ -39,6 +39,26 @@ final readonly class WorkflowEventOutbox
         $this->db->executeStatement($sql, $parameters);
     }
 
+    /** Personal account or wallet activity may only trigger the owner's own notification. */
+    public function recordForOwner(string $code, Uuid $owner): void
+    {
+        if (!WorkflowEventCatalog::contains($code) || !$this->db->isTransactionActive()) {
+            throw new \LogicException('Record private workflow events in the same transaction as the domain operation.');
+        }
+        if (!$this->db->getDatabasePlatform() instanceof PostgreSQLPlatform) {
+            return;
+        }
+
+        $now = $this->clock->now()->format('Y-m-d H:i:s.uP');
+        $this->db->executeStatement(
+            'INSERT INTO communication_workflow_event_jobs (id, draft_id, team_id, generation, recipient_id, recorded_at)
+             SELECT ?, draft_id, team_id, generation, owner_id, ? FROM communication_workflow_event_publications
+             WHERE owner_id=? AND event_code=? AND paused_at IS NULL AND published_at<=?
+             ORDER BY published_at, draft_id LIMIT 1',
+            [Uuid::generate()->value(), $now, $owner->value(), $code, $now],
+        );
+    }
+
     public function pending(DateTimeImmutable $now): array
     {
         return $this->db->fetchAllAssociative(

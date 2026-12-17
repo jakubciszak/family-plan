@@ -1180,7 +1180,7 @@
       "communication": "Communication",
       "rules": "Status rules"
     },
-    "eventPreviewOnly": "Events can be saved and simulated. They do not trigger delivery yet.",
+    "eventLiveHelp": "This event can start a published workflow for the person it concerns.",
     "segments": {
       "active_members": "Active members",
       "no_task_completed_today": "No task completed today",

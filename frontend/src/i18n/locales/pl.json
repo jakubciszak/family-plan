@@ -1188,7 +1188,7 @@
       "communication": "Komunikacja",
       "rules": "Reguły zmiany statusu"
     },
-    "eventPreviewOnly": "Zdarzenia można zapisać i symulować. Nie uruchamiają jeszcze wysyłki.",
+    "eventLiveHelp": "To zdarzenie może uruchomić opublikowany workflow dla osoby, której dotyczy.",
     "segments": {
       "active_members": "Aktywni członkowie",
       "no_task_completed_today": "Bez wykonanego zadania dzisiaj",

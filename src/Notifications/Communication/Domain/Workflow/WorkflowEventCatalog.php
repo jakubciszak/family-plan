@@ -115,7 +115,42 @@ final class WorkflowEventCatalog
     /** @return list<string> Events with a real, transactionally scoped source. */
     public static function liveEvents(): array
     {
-        return [];
+        return [
+            'points.awarded',
+            'points.deducted',
+            'points.bonus_revoked',
+            'points.wallet_created',
+            'bonus_rule.created',
+            'bonus_rule.updated',
+            'bonus_rule.activated',
+            'bonus_rule.deactivated',
+            'allowance.payout_offered',
+            'allowance.payout_confirmed',
+            'allowance.payout_cancelled',
+            'allowance.week_closed',
+            'allowance.week_reopened',
+            'allowance.rule_set',
+            'allowance.rule_removed',
+            'team.updated',
+            'team.member_invited',
+            'team.invitation_accepted',
+            'team.member_removed',
+            'user.activated',
+            'user.logged_in',
+            'user.logged_out',
+            'user.password_changed',
+            'user.phone_updated',
+            'notification.preferences_changed',
+            'notification.read',
+            'sms.reminder_changed',
+            'sms.guardian_requirement_changed',
+            'workflow.published',
+            'workflow.paused',
+            'status_rule.created',
+            'status_rule.updated',
+            'status_rule.activated',
+            'status_rule.deactivated',
+        ];
     }
 
     public static function isLive(string $id): bool
